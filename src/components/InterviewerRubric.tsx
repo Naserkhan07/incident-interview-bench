@@ -14,7 +14,7 @@ const LEVEL_LABELS: Record<RubricLevel, { label: string; description: string; co
   1: { label: 'Unsatisfactory', description: 'Misses key signals; reactive only', color: 'bg-red-600' },
   2: { label: 'Senior', description: 'Identifies root cause; executes standard runbook', color: 'bg-amber-500' },
   3: { label: 'Staff+', description: 'Anticipates blast radius; designs systemic fix', color: 'bg-emerald-500' },
-};
+} as const;
 
 interface RubricItem {
   id: RubricItemId;
@@ -71,12 +71,12 @@ const RUBRIC_ITEMS: RubricItem[] = [
   },
 ];
 
-const WEIGHT_PERCENTAGES: Record<RubricItemId, number> = {
+const WEIGHT_PERCENTAGES = {
   TELEMETRY: 25,
   HYPOTHESIS: 25,
   BLAST_RADIUS: 30,
   RCA: 20,
-};
+} as const satisfies Record<RubricItemId, number>;
 
 export default function InterviewerRubric({
   scores,
@@ -86,7 +86,9 @@ export default function InterviewerRubric({
   auditTrail,
   isInterviewerView,
 }: InterviewerRubricProps) {
-  const [expandedItems, setExpandedItems] = useState<Set<RubricItemId>>(new Set(RUBRIC_ITEMS.map((i) => i.id)));
+  const [expandedItems, setExpandedItems] = useState<Set<RubricItemId>>(
+    new Set(RUBRIC_ITEMS.map((i) => i.id))
+  );
 
   const toggleExpanded = useCallback((id: RubricItemId) => {
     setExpandedItems((prev) => {
@@ -97,7 +99,7 @@ export default function InterviewerRubric({
     });
   }, []);
 
-  const scoreMap = scores as Record<RubricItemId, number>;
+  const scoreMap = scores as unknown as Record<RubricItemId, number>;
 
   const totalScore = useMemo(() => {
     let weightedSum = 0;
@@ -112,29 +114,48 @@ export default function InterviewerRubric({
   }, [scores]);
 
   const overallRating = useMemo(() => {
-    if (totalScore >= 2.5) return { label: 'Staff+', color: 'text-emerald-400', bg: 'bg-emerald-900/30' };
+    if (totalScore >= 2.5)
+      return { label: 'Staff+', color: 'text-emerald-400', bg: 'bg-emerald-900/30' };
     if (totalScore >= 1.8) return { label: 'Senior', color: 'text-amber-400', bg: 'bg-amber-900/30' };
     return { label: 'Unsatisfactory', color: 'text-red-400', bg: 'bg-red-900/30' };
   }, [totalScore]);
 
   if (!isInterviewerView) {
     return (
-      <div data-testid="interviewer-rubric-container" className="h-full flex flex-col items-center justify-center text-slate-500 p-8">
+      <div
+        data-testid="interviewer-rubric-container"
+        className="h-full flex flex-col items-center justify-center text-slate-500 p-8"
+      >
         <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.5}
+            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+          />
         </svg>
         <p className="text-lg font-medium">Interviewer View Required</p>
-        <p className="text-sm mt-1">Switch to Interviewer mode in the top bar to access the evaluation rubric.</p>
+        <p className="text-sm mt-1">
+          Switch to Interviewer mode in the top bar to access the evaluation rubric.
+        </p>
       </div>
     );
   }
 
   return (
-    <div data-testid="interviewer-rubric-container" className="h-full flex flex-col overflow-hidden bg-slate-950">
+    <div
+      data-testid="interviewer-rubric-container"
+      className="h-full flex flex-col overflow-hidden bg-slate-950"
+    >
       <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 bg-slate-900/50">
         <h2 className="text-slate-100 font-semibold text-lg flex items-center gap-2">
           <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
           </svg>
           Interviewer Evaluation Rubric
         </h2>
@@ -150,7 +171,10 @@ export default function InterviewerRubric({
           const currentScore = scoreMap[item.id];
           const weight = WEIGHT_PERCENTAGES[item.id];
           const isExpanded = expandedItems.has(item.id);
-          const levelInfo = currentScore !== undefined ? LEVEL_LABELS[currentScore] : LEVEL_LABELS[1];
+          const levelInfo =
+            currentScore !== undefined
+              ? LEVEL_LABELS[currentScore as RubricLevel]
+              : LEVEL_LABELS[1];
 
           return (
             <div key={item.id} className="bg-slate-900/50 border border-slate-800 rounded-lg overflow-hidden">
@@ -202,7 +226,9 @@ export default function InterviewerRubric({
                     ))}
                   </div>
                   <div className="mt-4">
-                    <h4 className="text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2">Guidance</h4>
+                    <h4 className="text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2">
+                      Guidance
+                    </h4>
                     <ul className="text-slate-400 text-sm space-y-1 list-disc list-inside">
                       {item.guidance.map((g, i) => (
                         <li key={i}>{g}</li>

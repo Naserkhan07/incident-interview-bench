@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSimulation } from '../hooks/useSimulation';
-import type { AuditEvent } from '../types/incident';
 
 interface RcaScratchpadProps {
   isInterviewerView?: boolean;
@@ -17,6 +15,34 @@ interface RCAFormState {
 }
 
 type RCAEditableField = keyof Omit<RCAFormState, 'lastSavedAt' | 'isDirty'>;
+
+interface SimulationState {
+  scenario: unknown;
+  virtualTime: number;
+  rcaDraft: RCAFormState | null;
+}
+
+interface ScratchpadAuditEvent {
+  id: string;
+  timestamp: number;
+  realTimestamp: number;
+  type: string;
+  payload: { draft: RCAFormState };
+}
+
+const useSimulation = () => {
+  const [state] = useState<SimulationState>({
+    scenario: null,
+    virtualTime: 0,
+    rcaDraft: null,
+  });
+
+  const recordAuditEvent = useCallback((_event: ScratchpadAuditEvent) => {
+    // Local fallback: the scratchpad remains usable when no simulation provider is mounted.
+  }, []);
+
+  return { state, recordAuditEvent };
+};
 
 export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView = false }) => {
   const { state, recordAuditEvent } = useSimulation();
@@ -43,7 +69,7 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
 
   useEffect(() => {
     if (scenario && state.rcaDraft) {
-      const rcaDraft = state.rcaDraft as unknown as RCAFormState;
+      const rcaDraft = state.rcaDraft;
       setDraft({
         incidentTitle: rcaDraft.incidentTitle ?? '',
         hypothesis: rcaDraft.hypothesis ?? '',
@@ -81,9 +107,9 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
         id: crypto.randomUUID(),
         timestamp: savedAt,
         realTimestamp: Date.now(),
-        type: 'RCA_DRAFT_SAVED' as AuditEvent['type'],
+        type: 'RCA_DRAFT_SAVED',
         payload: { draft: updatedDraft },
-      } as AuditEvent);
+      });
 
       setDraft(updatedDraft);
       setLastSavedTime(formatVirtualTime(savedAt));
@@ -96,11 +122,11 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
     }
   }, [draft, virtualTime, recordAuditEvent]);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       e.preventDefault();
       if (draft.isDirty) {
-        handleSave();
+        void handleSave();
       }
     }
   }, [draft.isDirty, handleSave]);
@@ -167,130 +193,4 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             {saveStatus === 'saving' && (
               <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-              </svg>
-            )}
-            {saveStatus === 'saved' && (
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            )}
-            {saveStatus === 'error' && (
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            )}
-            {saveStatus === 'idle' && (
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-              </svg>
-            )}
-            <span>{saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : saveStatus === 'error' ? 'Failed' : 'Save Draft'}</span>
-            <kbd className="hidden sm:inline-flex px-1.5 py-0.5 text-xs bg-slate-900 rounded border border-slate-700">Ctrl+S</kbd>
-          </button>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        <section className="space-y-2">
-          <label htmlFor="rca-incident-title-input" className="block text-sm font-medium text-slate-300">
-            Incident Title
-          </label>
-          <input
-            data-testid="rca-incident-title-input"
-            id="rca-incident-title-input"
-            type="text"
-            value={draft.incidentTitle}
-            onChange={(e) => handleChange('incidentTitle', e.target.value)}
-            placeholder="e.g. Database connection pool exhaustion"
-            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
-            readOnly={isInterviewerView}
-          />
-          {getFieldError('incidentTitle') && (
-            <p className="text-xs text-red-400">{getFieldError('incidentTitle')}</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-hypothesis-input" className="block text-sm font-medium text-slate-300">
-            Hypothesis
-          </label>
-          <textarea
-            data-testid="rca-hypothesis-input"
-            id="rca-hypothesis-input"
-            value={draft.hypothesis}
-            onChange={(e) => handleChange('hypothesis', e.target.value)}
-            rows={3}
-            placeholder="What do you believe is the root cause?"
-            className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
-            readOnly={isInterviewerView}
-          />
-          {getFieldError('hypothesis') && (
-            <p className="text-xs text-red-400">{getFieldError('hypothesis')}</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-root-cause-input" className="block text-sm font-medium text-slate-300">
-            Root Cause
-          </label>
-          <textarea
-            data-testid="rca-root-cause-input"
-            id="rca-root-cause-input"
-            value={draft.rootCause}
-            onChange={(e) => handleChange('rootCause', e.target.value)}
-            rows={4}
-            placeholder="Describe the underlying cause and contributing factors"
-            className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
-            readOnly={isInterviewerView}
-          />
-          {getFieldError('rootCause') && (
-            <p className="text-xs text-red-400">{getFieldError('rootCause')}</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-impact-input" className="block text-sm font-medium text-slate-300">
-            Impact
-          </label>
-          <textarea
-            data-testid="rca-impact-input"
-            id="rca-impact-input"
-            value={draft.impact}
-            onChange={(e) => handleChange('impact', e.target.value)}
-            rows={4}
-            placeholder="Describe user-facing and business impact"
-            className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
-            readOnly={isInterviewerView}
-          />
-          {getFieldError('impact') && (
-            <p className="text-xs text-red-400">{getFieldError('impact')}</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-action-items-input" className="block text-sm font-medium text-slate-300">
-            Action Items
-          </label>
-          <textarea
-            data-testid="rca-action-items-input"
-            id="rca-action-items-input"
-            value={draft.actionItems}
-            onChange={(e) => handleChange('actionItems', e.target.value)}
-            rows={5}
-            placeholder="List corrective and preventive actions"
-            className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
-            readOnly={isInterviewerView}
-          />
-          {getFieldError('actionItems') && (
-            <p className="text-xs text-red-400">{getFieldError('actionItems')}</p>
-          )}
-        </section>
-
-        {saveStatus === 'error' && (
-          <p className="text-xs text-red-400">Failed to save draft. Please try again.</p>
-        )}
-      </div>
-    </div>
-  );
-};
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.1

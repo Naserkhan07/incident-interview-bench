@@ -76,8 +76,8 @@ const formatTimestamp = (ts: number | string) => {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    fractionalSecondDigits: 3
-  });
+    fractionalSecondDigits: 3,
+  } as Intl.DateTimeFormatOptions);
 };
 
 const getSeverityIcon = (severity: Severity) => {
@@ -295,26 +295,21 @@ function LogEntryRow({ log, index }: LogEntryRowProps): React.ReactElement {
 
   return (
     <div
-      className={`grid grid-cols-[auto_auto_1fr] gap-3 px-2 py-1.5 rounded hover:bg-gray-800/50 transition-colors border-l-2 ${log.severity === 'FATAL' ? 'border-red-600' : 'border-transparent'}`}
-      data-testid={`log-entry-row-${index}`}
-      role="listitem"
+      className="grid grid-cols-[auto_auto_1fr] gap-3 px-2 py-1.5 rounded hover:bg-gray-800/50 transition-colors"
+      data-testid={`log-entry-${index}`}
     >
-      <div className="text-gray-500 whitespace-nowrap font-mono text-[11px] leading-none pt-0.5">
-        {formatTimestamp(log.timestamp)}
-      </div>
-
-      <div className="flex items-center gap-2">
-        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${badgeColor} whitespace-nowrap flex items-center gap-1`}>
-          <span>{icon}</span>
-          <span>{log.severity}</span>
-        </span>
-        <span className="text-gray-400 text-[11px] font-medium whitespace-nowrap truncate max-w-[140px]">{log.service}</span>
-      </div>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-start">
-          <span className={`${severityColor} whitespace-pre-wrap`}>{log.message}</span>
+      <span className="text-gray-500 whitespace-nowrap">{formatTimestamp(log.timestamp)}</span>
+      <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${badgeColor}`}>
+        {icon} {log.severity}
+      </span>
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="text-gray-400">{log.service}</span>
+          <span className="text-gray-600">/</span>
+          <span className="text-gray-500">{log.pod}</span>
+          {log.traceId && <span className="text-gray-600">trace:{log.traceId}</span>}
         </div>
+        <p className={`${severityColor} break-words`}>{log.message}</p>
       </div>
     </div>
   );
