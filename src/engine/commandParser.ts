@@ -96,3 +96,153 @@ const LOCAL_MOCK_KUBECTL_TOP: Record<string, KubectlTopEntry[]> = {
     { name: 'checkout-svc-7d9f8b2c4-x2w91', namespace: 'prod', cpu: '245m', memory: '512Mi' },
     { name: 'analytics-sync-5f6c2a1b8-m3p4q', namespace: 'prod', cpu: '98m', memory: '256Mi' },
     { name: 'payment-gateway-9b4e7f2a3-k8l2r', namespace: 'prod', cpu: '15m', memory: '128Mi' },
+  ],
+};
+
+function parseCommand(raw: string): ParsedCommand {
+  const trimmed = raw.trim();
+  const parts = trimmed.split(/\s+/);
+  const command = parts[0] ?? '';
+  const args: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+
+  for (let i = 1; i < parts.length; i++) {
+    const part = parts[i];
+    if (part.startsWith('--')) {
+      const eqIndex = part.indexOf('=');
+      if (eqIndex !== -1) {
+        const key = part.slice(2, eqIndex);
+        const value = part.slice(eqIndex + 1);
+        flags[key] = value;
+      } else {
+        flags[part.slice(2)] = true;
+      }
+    } else if (part.startsWith('-') && part.length > 1) {
+      for (let j = 1; j < part.length; j++) {
+        flags[part[j]] = true;
+      }
+    } else {
+      args.push(part);
+    }
+  }
+
+  return { command, args, flags, raw: trimmed };
+}
+
+function getPodsForScenario(scenarioId: string): Pod[] {
+  return LOCAL_MOCK_PODS[scenarioId] ?? [];
+}
+
+function getLogsForScenario(scenarioId: string): LogEntry[] {
+  return LOCAL_MOCK_LOGS[scenarioId] ?? [];
+}
+
+function handleKubectl(parsed: ParsedCommand, context: CommandContext): CommandOutput {
+  const args = parsed.args;
+  if (args.length === 0) {
+    return { stdout: 'Unknown command. Usage: kubectl <subcommand> [flags]', stderr: '', exitCode: 1 };
+  }
+
+  const subcommand = args[0];
+  const scenarioId = context.env['SCENARIO_ID'] ?? DEFAULT_SCENARIO_ID;
+
+  if (subcommand === 'get' && args.includes('pods')) {
+    const pods = getPodsForScenario(scenarioId);
+    const lines = ['NAME                                                           READY   STATUS    RESTARTS   AGE     IP             NODE'];
+    for (const pod of pods) {
+      lines.push(
+        `${pod.name.padEnd(60)} ${pod.ready.padEnd(7)} ${pod.status.padEnd(9)} ${String(pod.restarts).padEnd(10)} ${pod.age.padEnd(7)} ${pod.ip ?? 'N/A'.padEnd(14)} ${pod.node ?? 'N/A'}`
+      );
+    }
+    return { stdout: lines.join('\n'), stderr: '', exitCode: 0 };
+  }
+
+  if (subcommand === 'top' && args.includes('pods')) {
+    const tops = LOCAL_MOCK_KUBECTL_TOP[scenarioId] ?? [];
+    const lines = ['NAME                                                           CPU(cores)   MEMORY(bytes)'];
+    for (const entry of tops) {
+      lines.push(`${entry.name.padEnd(60)} ${entry.cpu.padEnd(12)} ${entry.memory}`);
+    }
+    return { stdout: lines.join('\n'), stderr: '', exitCode: 0 };
+  }
+
+  return { stdout: `Unknown kubectl subcommand: ${subcommand}`, stderr: '', exitCode: 1 };
+}
+
+function handlePsql(parsed: ParsedCommand, context: CommandContext): CommandOutput {
+  const args = parsed.args;
+  if (args.length === 0) {
+    return { stdout: 'psql: could not connect to server: No command specified', stderr: '', exitCode: 1 };
+  }
+
+  const scenarioId = context.env['SCENARIO_ID'] ?? DEFAULT_SCENARIO_ID;
+
+  if (args.includes('-c')) {
+    const cIndex = args.indexOf('-c');
+    const query = args[cIndex + 1];
+    if (query && query.toLowerCase().includes('pg_stat_activity')) {
+      return { stdout: LOCAL_MOCK_PG_STAT_ACTIVITY, stderr: '', exitCode: 0 };
+    }
+    return { stdout: `Query executed: ${query}`, stderr: '', exitCode: 0 };
+  }
+
+  return { stdout: LOCAL_MOCK_PG_STAT_ACTIVITY, stderr: '', exitCode: 0 };
+}
+
+function handleCurl(parsed: ParsedCommand, context: CommandContext): CommandOutput {
+  const args = parsed.args;
+  if (args.length === 0) {
+    return { stdout: 'curl: no URL specified', stderr: '', exitCode: 1 };
+  }
+
+  const url = args[0];
+  let serviceName = url.replace(/https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+
+  const response = LOCAL_MOCK_CURL_RESPONSES[serviceName] ?? LOCAL_MOCK_CURL_RESPONSES.default;
+  return { stdout: `${response.headers}\n\n${response.body}`, stderr: '', exitCode: 0 };
+}
+
+function handleHistory(parsed: ParsedCommand, context: CommandContext): CommandOutput {
+  if (commandHistory.length === 0) {
+    return { stdout: '', stderr: '', exitCode: 0 };
+  }
+  const lines = commandHistory.map((entry, index) => `${index + 1}  ${entry}`).join('\n');
+  return { stdout: lines, stderr: '', exitCode: 0 };
+}
+
+function handleHelp(parsed: ParsedCommand, context: CommandContext): CommandOutput {
+  const helpText = `Available commands:
+  kubectl get pods          - List pods in the current scenario
+  kubectl top pods          - Show resource usage for pods
+  psql -c "<query>"         - Run a SQL query (try SELECT * FROM pg_stat_activity)
+  curl <url>                - Fetch an endpoint (e.g. http://checkout-svc)
+  history                   - Show command history
+  help                      - Show this help message
+  clear                     - Clear the terminal`;
+  return { stdout: helpText, stderr: '', exitCode: 0 };
+}
+
+const HANDLERS: Record<string, CommandHandler> = {
+  kubectl: handleKubectl,
+  psql: handlePsql,
+  curl: handleCurl,
+  history: handleHistory,
+  help: handleHelp,
+};
+
+export function executeCommand(raw: string, context: CommandContext): CommandOutput {
+  const parsed = parseCommand(raw);
+  commandHistory.push(raw);
+  if (commandHistory.length > MAX_HISTORY) {
+    commandHistory.shift();
+  }
+
+  const handler = HANDLERS[parsed.command];
+  if (!handler) {
+    return { stdout: `Command not found: ${parsed.command}`, stderr: '', exitCode: 127 };
+  }
+
+  return handler(parsed, context);
+}
+
+export { parseCommand, CommandHandler, type ParsedCommand, type CommandOutput };
