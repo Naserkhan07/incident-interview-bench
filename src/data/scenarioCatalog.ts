@@ -787,4 +787,12 @@ export const SCENARIOS: readonly Scenario[] = [
         id: 'alert-redis-cpu',
         name: 'RedisCPUHigh',
         severity: 'CRITICAL',
-        service: 'redis
+        service: 'redis-catalog',
+        message: 'Redis CPU utilization > 90%',
+        firedAt: 30,
+        acknowledged: false,
+        runbookUrl: 'https://runbooks.internal/redis-cpu-high',
+      },
+    ],
+  },
+] as const;
