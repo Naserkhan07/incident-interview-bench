@@ -235,9 +235,8 @@ export function MitigationDispatcher(): JSX.Element {
                   {entry.virtualTime}
                 </div>
                 <div className="flex-1 min-w-0">
-                  const mitigation = availableMitigations.find(m => m.id === entry.mitigationId);
                   <p className="text-sm font-medium text-gray-100 truncate">
-                    {mitigation?.name || entry.mitigationId}
+                    {availableMitigations.find(m => m.id === entry.mitigationId)?.name || entry.mitigationId}
                   </p>
                 </div>
                 <div className="flex-shrink-0">

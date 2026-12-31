@@ -199,7 +199,7 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             <p className="text-xs text-red-400">{getFieldError('hypothesis')}</p>
           )}
           <p className="text-xs text-slate-500">
-            Example: "At T+02:15 observed P99 latency >8s on checkout-svc. Hypothesized DB connection pool exhaustion. Verified via kubectl top pods showing postgres-primary CPU at 15% but connections at 200/200..."
+            Example: "At T+02:15 observed P99 latency &gt;8s on checkout-svc. Hypothesized DB connection pool exhaustion. Verified via kubectl top pods showing postgres-primary CPU at 15% but connections at 200/200..."
           </p>
         </section>
 
@@ -268,7 +268,7 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             <p className="text-xs text-red-400">{getFieldError('actionItems')}</p>
           )}
           <p className="text-xs text-slate-500">
-            Example: "- [ ] Add connection pool leak detection alert (P99 connections > 180)\n- [ ] Implement goroutine leak detection in CI for analytics-sync\n- [ ] Add stale-while-revalidate circuit breaker at API gateway\n- [ ] Run chaos experiment: connection pool exhaustion scenario quarterly"
+            Example: "- [ ] Add connection pool leak detection alert (P99 connections &gt; 180)\n- [ ] Implement goroutine leak detection in CI for analytics-sync\n- [ ] Add stale-while-revalidate circuit breaker at API gateway\n- [ ] Run chaos experiment: connection pool exhaustion scenario quarterly"
           </p>
         </section>
 
