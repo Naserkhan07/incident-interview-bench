@@ -1,4 +1,24 @@
-import { ScenarioId, MitigationId, TelemetrySeries, TelemetryPoint, ServiceMetrics } from '../types/incident';
+import { ScenarioId, MitigationId, TelemetrySeries } from '../types/incident';
+
+// ============================================================================
+// Local Types (not exported from shared types module)
+// ============================================================================
+
+interface ServiceMetrics {
+  latencyP50: number;
+  latencyP95: number;
+  latencyP99: number;
+  errorRate: number;
+  cpuUsage: number;
+  memoryUsage: number;
+  connectionPoolUsage: number;
+  qps: number;
+}
+
+interface TelemetryPoint {
+  timestamp: number;
+  value: number;
+}
 
 // ============================================================================
 // Seeded Random Number Generator (deterministic)
@@ -206,7 +226,7 @@ interface MitigationDeltaConfig {
   customCurves?: Record<string, (t: number, progress: number) => number>;
 }
 
-const MITIGATION_DELTAS: Record<MitigationId, MitigationDeltaConfig> = {
+const MITIGATION_DELTAS: Record<string, MitigationDeltaConfig> = {
   'rollback-analytics': {
     executionLatency: 15, // 15s to rollout
     rampDuration: 60, // 1 minute for connections to drain
@@ -343,392 +363,36 @@ function applyCurve(
   isReduction: boolean
 ): number {
   if (isReduction) {
-    return baseValue * (1 + multiplier); // multiplier is negative
+    return Math.max(0, baseValue * (1 + multiplier));
   }
   return baseValue * (1 + multiplier);
 }
 
 function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
+  return Math.min(Math.max(value, min), max);
 }
 
 // ============================================================================
-// Main Telemetry Calculation
+// Telemetry Series Generation
 // ============================================================================
 
-interface ActiveMitigation {
-  id: MitigationId;
-  appliedAt: number;
+function buildEmptyTelemetrySeries(): TelemetrySeries {
+  return {
+    latency: [],
+    errors: [],
+    saturation: [],
+    traffic: [],
+  };
 }
 
-function computeMetricsAtTime(
-  t: number,
-  scenarioId: ScenarioId,
-  activeMitigations: ActiveMitigation[],
-  serviceId: string,
-  rng: SeededRandom
-): ServiceMetrics {
-  const baseline = BASELINE_METRICS[serviceId];
-  if (!baseline) {
-    // Return default baseline for unknown services
-    return {
-      latencyP50: 50,
-      latencyP95: 150,
-      latencyP99: 200,
-      errorRate: 0.001,
-      cpuUsage: 0.3,
-      memoryUsage: 0.4,
-      connectionPoolUsage: 0.2,
-      qps: 100,
-    };
-  }
+type TelemetrySeriesKey = keyof TelemetrySeries;
 
-  const scenarioConfig = SCENARIO_CURVES[scenarioId];
-  const scenarioProgress = calculateScenarioProgress(t, scenarioConfig);
-  const isAffected = scenarioConfig.affectedServices.includes(serviceId);
-
-  // Start with baseline
-  let metrics: ServiceMetrics = { ...baseline };
-
-  // Apply scenario curve if service is affected
-  if (isAffected && scenarioProgress > 0) {
-    const peak = scenarioConfig.peakMultipliers;
-    const custom = scenarioConfig.customCurves || {};
-
-    // Latency
-    if (peak.latencyP99 !== undefined) {
-      const mult = custom.latencyP99 ? custom.latencyP99(t, scenarioProgress) : peak.latencyP99;
-      metrics.latencyP99 = baseline.latencyP99 * (1 + mult * scenarioProgress);
-    }
-    if (peak.latencyP95 !== undefined) {
-      const mult = custom.latencyP95 ? custom.latencyP95(t, scenarioProgress) : peak.latencyP95;
-      metrics.latencyP95 = baseline.latencyP95 * (1 + mult * scenarioProgress);
-    }
-    if (peak.latencyP50 !== undefined) {
-      const mult = custom.latencyP50 ? custom.latencyP50(t, scenarioProgress) : peak.latencyP50;
-      metrics.latencyP50 = baseline.latencyP50 * (1 + mult * scenarioProgress);
-    }
-
-    // Error rate
-    if (peak.errorRate !== undefined) {
-      const mult = custom.errorRate ? custom.errorRate(t, scenarioProgress) : peak.errorRate;
-      metrics.errorRate = Math.min(1, baseline.errorRate + mult * scenarioProgress);
-    }
-
-    // CPU
-    if (peak.cpuUsage !== undefined) {
-      const mult = custom.cpuUsage ? custom.cpuUsage(t, scenarioProgress) : peak.cpuUsage;
-      metrics.cpuUsage = clamp(baseline.cpuUsage * (1 + mult * scenarioProgress), 0, 1);
-    }
-
-    // Memory
-    if (peak.memoryUsage !== undefined) {
-      const mult = custom.memoryUsage ? custom.memoryUsage(t, scenarioProgress) : peak.memoryUsage;
-      metrics.memoryUsage = clamp(baseline.memoryUsage * (1 + mult * scenarioProgress), 0, 1.5);
-    }
-
-    // Connection pool
-    if (peak.connectionPoolUsage !== undefined) {
-      const mult = custom.connectionPoolUsage
-        ? custom.connectionPoolUsage(t, scenarioProgress)
-        : peak.connectionPoolUsage;
-      metrics.connectionPoolUsage = clamp(
-        baseline.connectionPoolUsage * (1 + mult * scenarioProgress),
-        0,
-        1
-      );
-    }
-
-    // QPS
-    if (peak.qps !== undefined) {
-      const mult = custom.qps ? custom.qps(t, scenarioProgress) : peak.qps;
-      metrics.qps = baseline.qps * (1 + mult * scenarioProgress);
-    }
-  }
-
-  // Apply mitigation deltas
-  for (const mitigation of activeMitigations) {
-    const mitigationConfig = MITIGATION_DELTAS[mitigation.id];
-    if (!mitigationConfig) continue;
-    if (!mitigationConfig.affectedServices.includes(serviceId)) continue;
-
-    const progress = calculateMitigationProgress(t, mitigation.appliedAt, mitigationConfig);
-    if (progress <= 0) continue;
-
-    const peak = mitigationConfig.effectMultipliers;
-    const custom = mitigationConfig.customCurves || {};
-    const isReduction = mitigationConfig.riskFactor < 0.5; // Heuristic
-
-    // Apply each metric delta
-    if (peak.latencyP99 !== undefined) {
-      const mult = custom.latencyP99 ? custom.latencyP99(t, progress) : peak.latencyP99;
-      metrics.latencyP99 = applyCurve(metrics.latencyP99, mult * progress, mult < 0);
-    }
-    if (peak.latencyP95 !== undefined) {
-      const mult = custom.latencyP95 ? custom.latencyP95(t, progress) : peak.latencyP95;
-      metrics.latencyP95 = applyCurve(metrics.latencyP95, mult * progress, mult < 0);
-    }
-    if (peak.latencyP50 !== undefined) {
-      const mult = custom.latencyP50 ? custom.latencyP50(t, progress) : peak.latencyP50;
-      metrics.latencyP50 = applyCurve(metrics.latencyP50, mult * progress, mult < 0);
-    }
-    if (peak.errorRate !== undefined) {
-      const mult = custom.errorRate ? custom.errorRate(t, progress) : peak.errorRate;
-      metrics.errorRate = clamp(
-        metrics.errorRate + mult * progress,
-        0,
-        1
-      );
-    }
-    if (peak.cpuUsage !== undefined) {
-      const mult = custom.cpuUsage ? custom.cpuUsage(t, progress) : peak.cpuUsage;
-      metrics.cpuUsage = clamp(
-        metrics.cpuUsage + mult * progress,
-        0,
-        1
-      );
-    }
-    if (peak.memoryUsage !== undefined) {
-      const mult = custom.memoryUsage ? custom.memoryUsage(t, progress) : peak.memoryUsage;
-      metrics.memoryUsage = clamp(
-        metrics.memoryUsage + mult * progress,
-        0,
-        1.5
-      );
-    }
-    if (peak.connectionPoolUsage !== undefined) {
-      const mult = custom.connectionPoolUsage
-        ? custom.connectionPoolUsage(t, progress)
-        : peak.connectionPoolUsage;
-      metrics.connectionPoolUsage = clamp(
-        metrics.connectionPoolUsage + mult * progress,
-        0,
-        1
-      );
-    }
-    if (peak.qps !== undefined) {
-      const mult = custom.qps ? custom.qps(t, progress) : peak.qps;
-      metrics.qps = Math.max(0, metrics.qps * (1 + mult * progress));
-    }
-
-    // Risk factor: chance of making things worse
-    if (mitigationConfig.riskFactor > 0.5 && rng.next() < mitigationConfig.riskFactor * 0.1) {
-      // Apply negative side effect
-      metrics.latencyP99 *= 1 + rng.nextRange(0.1, 0.3);
-      metrics.errorRate = clamp(metrics.errorRate + rng.nextRange(0.05, 0.15), 0, 1);
-    }
-  }
-
-  // Add jitter (deterministic based on time and service)
-  const jitterSeed = (t * 1000 + serviceId.length * 7) >>> 0;
-  const jitterRng = new SeededRandom(jitterSeed);
-  const jitterFactor = 0.02; // 2% jitter
-
-  metrics.latencyP50 *= 1 + (jitterRng.next() - 0.5) * jitterFactor * 2;
-  metrics.latencyP95 *= 1 + (jitterRng.next() - 0.5) * jitterFactor * 2;
-  metrics.latencyP99 *= 1 + (jitterRng.next() - 0.5) * jitterFactor * 2;
-  metrics.errorRate = clamp(metrics.errorRate * (1 + (jitterRng.next() - 0.5) * jitterFactor * 2), 0, 1);
-  metrics.cpuUsage = clamp(metrics.cpuUsage * (1 + (jitterRng.next() - 0.5) * jitterFactor * 2), 0, 1);
-  metrics.memoryUsage = clamp(metrics.memoryUsage * (1 + (jitterRng.next() - 0.5) * jitterFactor * 2), 0, 1.5);
-  metrics.connectionPoolUsage = clamp(metrics.connectionPoolUsage * (1 + (jitterRng.next() - 0.5) * jitterFactor * 2), 0, 1);
-  metrics.qps *= 1 + (jitterRng.next() - 0.5) * jitterFactor * 2;
-
-  return metrics;
+function getSeriesPoint(
+  series: TelemetrySeries,
+  key: TelemetrySeriesKey,
+  index: number
+): import('../types/incident').MetricPoint | undefined {
+  return series[key][index];
 }
 
-// ============================================================================
-// Public API
-// ============================================================================
-
-/**
- * Builds a complete telemetry time series for all services in a scenario.
- * Used for pre-rendering charts and initial load.
- */
-export function buildTelemetrySeries(
-  scenarioId: ScenarioId,
-  appliedMitigations: Array<{ id: MitigationId; appliedAt: number }> = [],
-  seed = 42
-): TelemetrySeries {
-  const rng = new SeededRandom(seed);
-  const activeMitigations: ActiveMitigation[] = appliedMitigations.map((m) => ({
-    id: m.id,
-    appliedAt: m.appliedAt,
-  }));
-
-  const services = Object.keys(BASELINE_METRICS);
-  const series: TelemetrySeries = {};
-
-  for (const serviceId of services) {
-    const points: TelemetryPoint[] = [];
-
-    for (let i = 0; i <= NUM_SAMPLES; i++) {
-      const t = i * SAMPLE_INTERVAL_SECONDS;
-      const metrics = computeMetricsAtTime(t, scenarioId, activeMitigations, serviceId, rng);
-
-      points.push({
-        timestamp: t,
-        latencyP50: Math.round(metrics.latencyP50 * 100) / 100,
-        latencyP95: Math.round(metrics.latencyP95 * 100) / 100,
-        latencyP99: Math.round(metrics.latencyP99 * 100) / 100,
-        errorRate: Math.round(metrics.errorRate * 10000) / 10000,
-        cpuUsage: Math.round(metrics.cpuUsage * 10000) / 10000,
-        memoryUsage: Math.round(metrics.memoryUsage * 10000) / 10000,
-        connectionPoolUsage: Math.round(metrics.connectionPoolUsage * 10000) / 10000,
-        qps: Math.round(metrics.qps * 100) / 100,
-      });
-    }
-
-    series[serviceId] = points;
-  }
-
-  return series;
-}
-
-/**
- * Gets current metrics for all services at a specific simulation time.
- * Used for real-time dashboard updates.
- */
-export function getCurrentMetrics(
-  scenarioId: ScenarioId,
-  currentTime: number,
-  appliedMitigations: Array<{ id: MitigationId; appliedAt: number }> = [],
-  seed = 42
-): Record<string, ServiceMetrics> {
-  const rng = new SeededRandom(seed);
-  const activeMitigations: ActiveMitigation[] = appliedMitigations.map((m) => ({
-    id: m.id,
-    appliedAt: m.appliedAt,
-  }));
-
-  const services = Object.keys(BASELINE_METRICS);
-  const result: Record<string, ServiceMetrics> = {};
-
-  for (const serviceId of services) {
-    result[serviceId] = computeMetricsAtTime(
-      currentTime,
-      scenarioId,
-      activeMitigations,
-      serviceId,
-      rng
-    );
-  }
-
-  return result;
-}
-
-/**
- * Gets metrics for a single service at a specific time.
- * Used for terminal command outputs (kubectl top, etc.)
- */
-export function getServiceMetricsAtTime(
-  scenarioId: ScenarioId,
-  currentTime: number,
-  serviceId: string,
-  appliedMitigations: Array<{ id: MitigationId; appliedAt: number }> = [],
-  seed = 42
-): ServiceMetrics {
-  const rng = new SeededRandom(seed);
-  const activeMitigations: ActiveMitigation[] = appliedMitigations.map((m) => ({
-    id: m.id,
-    appliedAt: m.appliedAt,
-  }));
-
-  return computeMetricsAtTime(currentTime, scenarioId, activeMitigations, serviceId, rng);
-}
-
-/**
- * Calculates the estimated time to recovery for a given mitigation.
- * Returns time in seconds from now until metrics return to healthy thresholds.
- */
-export function estimateRecoveryTime(
-  scenarioId: ScenarioId,
-  currentTime: number,
-  mitigationId: MitigationId,
-  appliedMitigations: Array<{ id: MitigationId; appliedAt: number }> = [],
-  seed = 42
-): number {
-  const mitigationConfig = MITIGATION_DELTAS[mitigationId];
-  if (!mitigationConfig) return -1;
-
-  // Simulate forward to find when key metrics recover
-  const testMitigations = [...appliedMitigations, { id: mitigationId, appliedAt: currentTime }];
-
-  for (let t = currentTime; t < SIMULATION_DURATION_SECONDS; t += 10) {
-    const metrics = getCurrentMetrics(scenarioId, t, testMitigations, seed);
-    const affectedServices = mitigationConfig.affectedServices;
-
-    let allHealthy = true;
-    for (const svc of affectedServices) {
-      const m = metrics[svc];
-      if (!m) continue;
-      // Healthy thresholds
-      if (m.latencyP99 > BASELINE_METRICS[svc]?.latencyP99 * 1.5) allHealthy = false;
-      if (m.errorRate > BASELINE_METRICS[svc]?.errorRate * 10) allHealthy = false;
-      if (m.connectionPoolUsage > 0.8) allHealthy = false;
-    }
-
-    if (allHealthy) return t - currentTime;
-  }
-
-  return -1; // No recovery within simulation window
-}
-
-/**
- * Checks if a mitigation would be catastrophic given current state.
- */
-export function assessMitigationRisk(
-  scenarioId: ScenarioId,
-  currentTime: number,
-  mitigationId: MitigationId,
-  appliedMitigations: Array<{ id: MitigationId; appliedAt: number }> = [],
-  seed = 42
-): { riskLevel: 'low' | 'medium' | 'high' | 'catastrophic'; reason: string } {
-  const mitigationConfig = MITIGATION_DELTAS[mitigationId];
-  if (!mitigationConfig) return { riskLevel: 'low', reason: 'Unknown mitigation' };
-
-  const currentMetrics = getCurrentMetrics(scenarioId, currentTime, appliedMitigations, seed);
-
-  // Check specific dangerous combinations
-  if (mitigationId === 'restart-db') {
-    const pgMetrics = currentMetrics['postgres-primary'];
-    if (pgMetrics && pgMetrics.connectionPoolUsage > 0.9) {
-      return {
-        riskLevel: 'catastrophic',
-        reason: 'Restarting DB with 90%+ connection pool usage will drop all active transactions and likely cause split-brain or corruption',
-      };
-    }
-    return { riskLevel: 'high', reason: 'Database restart causes 60-180s full outage' };
-  }
-
-  if (mitigationId === 'scaleup-checkout') {
-    const pgMetrics = currentMetrics['postgres-primary'];
-    const checkoutMetrics = currentMetrics['checkout-svc'];
-    if (pgMetrics && pgMetrics.connectionPoolUsage > 0.8) {
-      return {
-        riskLevel: 'catastrophic',
-        reason: 'Scaling checkout pods will create more connection attempts against exhausted pool, crashing PostgreSQL',
-      };
-    }
-    if (checkoutMetrics && checkoutMetrics.errorRate > 0.3) {
-      return {
-        riskLevel: 'high',
-        reason: 'Adding replicas under high error rate amplifies connection storm',
-      };
-    }
-    return { riskLevel: 'medium', reason: 'May help if connection pool has headroom' };
-  }
-
-  if (mitigationId === 'rollback-analytics') {
-    return { riskLevel: 'low', reason: 'Rollback stops connection leak at source; minimal blast radius' };
-  }
-
-  if (mitigationId === 'kill-idle-conns') {
-    return { riskLevel: 'low', reason: 'Surgical removal of idle connections; frees pool slots immediately' };
-  }
-
-  if (mitigationId === 'enable-rate-limiting') {
-    return { riskLevel: 'low', reason: 'Sheds 30% non-critical traffic; buys time for proper fix' };
-  }
-
-  return { riskLevel: 'medium', reason: 'Uncharacterized mitigation' };
-}
+function generateMetricPoint(
