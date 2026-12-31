@@ -538,4 +538,170 @@ export const SCENARIOS: readonly Scenario[] = [
           replicaCount: 6,
         },
         'pay-worker': {
-          latencyP99
+          latencyP99: 0,
+          errorRate: 0,
+          cpuPercent: 92,
+          memoryPercent: 88,
+          replicaCount: 8,
+        },
+        'kafka-cluster': {
+          latencyP99: 500,
+          errorRate: 0,
+          cpuPercent: 45,
+          memoryPercent: 55,
+          replicaCount: 3,
+        },
+        'postgres-primary': {
+          latencyP99: 15,
+          errorRate: 0,
+          cpuPercent: 22,
+          memoryPercent: 40,
+          replicaCount: 1,
+        },
+      },
+    },
+    groundTruth: {
+      rootCause:
+        'pay-worker-03 experienced a 340s Full GC pause exceeding max.poll.interval.ms (300s), triggering a consumer rebalance storm.',
+      contributingFactors: [
+        'max.poll.interval.ms too low for 4G heap GC pauses',
+        'No consumer lag or GC pause alerting',
+      ],
+      timeline: [
+        { time: -180, event: 'Full GC pause starts on pay-worker-03' },
+        { time: 0, event: 'PagerDuty alert: PaymentConsumerLagCritical' },
+      ],
+      evidence: ['kubectl logs pay-worker-03 shows Full GC pause'],
+    },
+    telemetryCurves: {
+      latency: {
+        baseP50: 85,
+        baseP95: 180,
+        baseP99: 350,
+        failureFunction: (t: number) => (t < -120 ? 0 : 12000),
+        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -11500),
+      },
+      errorRate: {
+        base: 0.05,
+        failureFunction: (t: number) => (t < -90 ? 0 : 65),
+        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -64.9),
+      },
+      saturation: {
+        connectionPool: {
+          base: 25,
+          failureFunction: (t: number) => (t < -90 ? 0 : 10),
+          recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -10),
+        },
+      },
+      traffic: {
+        baseQps: 3000,
+        failureFunction: (t: number) => (t < -90 ? 0 : -2700),
+        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : 2700),
+      },
+    },
+    logPatterns: {
+      'pay-worker': [
+        { level: 'WARN', pattern: 'Revoking previously assigned partitions', frequency: 30 },
+      ],
+    },
+    alerts: [
+      {
+        id: 'alert-consumer-lag',
+        name: 'PaymentConsumerLagCritical',
+        severity: 'CRITICAL',
+        service: 'pay-worker',
+        message: 'Consumer group payment-processor lag > 100,000 messages',
+        firedAt: 0,
+        acknowledged: false,
+        runbookUrl: 'https://runbooks.internal/kafka-consumer-lag',
+      },
+    ],
+  },
+  {
+    id: 'scenario-cache-stampede',
+    name: 'Product Catalog: Redis Cache Stampede',
+    description:
+      'TTL expiration on hot key category:electronics triggered a thundering herd against PostgreSQL.',
+    tags: ['redis', 'cache-stampede'],
+    severity: 'SEV-1',
+    initialTimeOffsetSeconds: 120,
+    services: [
+      {
+        id: 'redis-catalog',
+        name: 'Redis Catalog Cache',
+        type: 'cache',
+        namespace: 'prod',
+        replicas: 1,
+        healthyReplicas: 1,
+        cpuLimit: '4000m',
+        memoryLimit: '16Gi',
+        dependencies: [],
+        labels: { app: 'redis', role: 'master' },
+      },
+    ],
+    initialTelemetry: {
+      timestamp: 120,
+      latency: { p50: 1800, p95: 3500, p99: 4200, unit: 'ms' },
+      errorRate: { total: 18.5, http5xx: 18.5, http4xx: 0.3, dropped: 0, unit: '%' },
+      saturation: { cpu: 95, memory: 78, connectionPool: 97, diskIO: 100, network: 65, unit: '%' },
+      traffic: { qps: 8500, rps: 6900, unit: 'req/s' },
+      serviceMetrics: {
+        'redis-catalog': { latencyP99: 150, errorRate: 0, cpuPercent: 100, memoryPercent: 78, replicaCount: 1 },
+      },
+    },
+    groundTruth: {
+      rootCause: 'category:electronics TTL expired without mutex locking or stale-while-revalidate.',
+      contributingFactors: ['Flash sale traffic 3.4x baseline'],
+      timeline: [{ time: -120, event: 'category:electronics TTL expired' }],
+      evidence: ['Redis keyspace hit rate dropped to 12%'],
+    },
+    telemetryCurves: {
+      latency: {
+        baseP50: 45,
+        baseP95: 85,
+        baseP99: 120,
+        failureFunction: (t: number) => (t < -120 ? 0 : 4100),
+        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -4000),
+      },
+      errorRate: {
+        base: 0.1,
+        failureFunction: (t: number) => (t < -90 ? 0 : 18.5),
+        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -18.4),
+      },
+      saturation: {
+        connectionPool: {
+          base: 40,
+          failureFunction: (t: number) => (t < -90 ? 0 : 57),
+          recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -57),
+        },
+      },
+      traffic: {
+        baseQps: 2500,
+        failureFunction: (t: number) => (t < -300 ? 0 : 6000),
+        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -6000),
+      },
+    },
+    logPatterns: {
+      'redis-catalog': [
+        { level: 'INFO', pattern: 'DEL category:electronics', frequency: 1 },
+      ],
+    },
+    alerts: [
+      {
+        id: 'alert-redis-cpu',
+        name: 'RedisCPUHigh',
+        severity: 'CRITICAL',
+        service: 'redis-catalog',
+        message: 'Redis CPU utilization > 90%',
+        firedAt: 30,
+        acknowledged: false,
+        runbookUrl: 'https://runbooks.internal/redis-cpu-high',
+      },
+    ],
+  },
+] as const;
+
+export const SCENARIO_CATALOG = SCENARIOS;
+export function getScenarioById(id: string): Scenario | undefined {
+  return SCENARIOS.find((s) => s.id === id);
+}
