@@ -1,0 +1,98 @@
+name: Verify Build & Record Demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build application
+        run: npm run build
+
+      - name: Install Playwright & ffmpeg
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          npm install --no-save playwright
+          npx playwright install chromium
+
+      - name: Record Playwright Walkthrough
+        env:
+          DEMO_ACTIONS: '[{"step_name":"Inspect production pods in the diagnostic terminal","selector":"[data-testid=\"quick-cmd-kubectl-pods\"]","action":"click","value":null},{"step_name":"Open the mitigation runbook dispatcher","selector":"[data-testid=\"tab-btn-mitigations\"]","action":"click","value":null},{"step_name":"Select the safe analytics worker rollback","selector":"[data-testid=\"mitigation-action-rollback-analytics\"]","action":"click","value":null},{"step_name":"Confirm the rollback intervention","selector":"[data-testid=\"mitigation-modal-confirm-btn\"]","action":"click","value":null},{"step_name":"Review the resulting audit trail and competency rubric","selector":"[data-testid=\"tab-btn-rubric\"]","action":"click","value":null}]'
+          APP_PORT: "4173"
+        run: |
+          npm run preview -- --host 0.0.0.0 --port 4173 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf "http://127.0.0.1:${APP_PORT}" >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          cat << 'EOF' > record_demo.mjs
+          import { chromium } from 'playwright';
+          import fs from 'fs';
+
+          const actions = JSON.parse(process.env.DEMO_ACTIONS || '[]');
+          const port = process.env.APP_PORT || '4173';
+          fs.mkdirSync('demo-raw', { recursive: true });
+
+          const browser = await chromium.launch();
+          const context = await browser.newContext({
+            viewport: { width: 1280, height: 720 },
+            recordVideo: { dir: 'demo-raw', size: { width: 1280, height: 720 } }
+          });
+          const page = await context.newPage();
+          await page.goto(`http://127.0.0.1:${port}`, { waitUntil: 'networkidle', timeout: 30000 });
+          await page.waitForTimeout(1500);
+
+          for (const step of actions) {
+            try {
+              if (step.action === 'click') {
+                await page.locator(step.selector).first().click({ timeout: 5000 });
+              } else if (step.action === 'fill') {
+                await page.locator(step.selector).first().fill(step.value || 'Sample Input', { timeout: 5000 });
+              } else if (step.action === 'wait') {
+                await page.waitForTimeout(1200);
+              }
+              await page.waitForTimeout(1000);
+            } catch (e) {
+              console.log('Skipping optional demo step:', step.step_name, e.message);
+            }
+          }
+
+          await page.waitForTimeout(1500);
+          await context.close();
+          await browser.close();
+          EOF
+
+          node record_demo.mjs
+          WEBM_FILE=$(find demo-raw -name "*.webm" | head -n 1)
+          if [ -n "$WEBM_FILE" ]; then
+            ffmpeg -y -i "$WEBM_FILE" -c:v libx264 -pix_fmt yuv420p -movflags +faststart demo.mp4
+          fi
+
+      - name: Publish Demo Video Release
+        if: hashFiles('demo.mp4') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${ github.run_number }
+          name: Demo Release v1.0.${ github.run_number }
+          files: demo.mp4
