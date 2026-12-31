@@ -15,13 +15,12 @@ function App() {
       <TopBar />
       <div className="incident-bench__body" data-testid="app-body">
         <aside className="incident-bench__sidebar" data-testid="app-sidebar">
-          <LogStreamView state={state} />
+          <LogStreamView state={{ ...(state as unknown as Record<string, unknown>), logs: state.logs, clock: state.clock }} />
           <RcaScratchpad />
         </aside>
         <main className="incident-bench__main" data-testid="app-main">
           <TelemetryDashboard />
-          <MitigationDispatcher
-            state={state}
+          <MitigationDispatcher state={{ scenarioId: state.scenarioId, virtualTime: state.clock.formatted, virtualTimeMs: state.virtualTimeMs }}
             applyMitigation={applyMitigation}
             recordAuditEvent={recordAuditEvent}
           />

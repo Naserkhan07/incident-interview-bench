@@ -24,8 +24,8 @@ export default function TopBar(): JSX.Element {
   }, [setScenarioId]);
 
   const handlePlayPause = useCallback(() => {
-    dispatch({ type: state.isRunning ? 'PAUSE' : 'RESUME' });
-  }, [dispatch, state.isRunning]);
+    dispatch({ type: (!state.isPaused) ? 'PAUSE' : 'RESUME' });
+  }, [dispatch, (!state.isPaused)]);
 
   const handleSpeedCycle = useCallback(() => {
     const speeds: PlaybackSpeed[] = ['1x', '2x', '5x'];
@@ -48,8 +48,8 @@ export default function TopBar(): JSX.Element {
     exportScorecard();
   }, [exportScorecard]);
 
-  const clockDisplay = formatVirtualTime(state.virtualTimeMs);
-  const normalizedSeverity = String(state.severity).toLowerCase();
+  const clockDisplay = formatVirtualTime((state.virtualTimeMs ?? state.virtualTime * 1000));
+  const normalizedSeverity = String((state.severity ?? 'SEV-1')).toLowerCase();
   const clockColor =
     normalizedSeverity === 'critical' ||
     normalizedSeverity === 'fatal' ||
@@ -152,7 +152,7 @@ export default function TopBar(): JSX.Element {
             fontSize: '12px',
           }}
         >
-          {state.isRunning ? 'Pause' : 'Play'}
+          {(!state.isPaused) ? 'Pause' : 'Play'}
         </button>
 
         <button

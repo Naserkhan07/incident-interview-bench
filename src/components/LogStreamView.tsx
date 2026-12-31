@@ -76,16 +76,15 @@ const formatTimestamp = (ts: number | string) => {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    fractionalSecondDigits: 3,
   } as Intl.DateTimeFormatOptions);
 };
 
 const getSeverityIcon = (severity: Severity) => {
   switch (severity) {
-    case 'INFO': return 'ℹ';
-    case 'WARN': return '⚠';
-    case 'ERROR': return '✖';
-    case 'FATAL': return '☠';
+    case 'INFO': return 'â„¹';
+    case 'WARN': return 'âš ';
+    case 'ERROR': return 'âœ–';
+    case 'FATAL': return 'â˜ ';
   }
 };
 

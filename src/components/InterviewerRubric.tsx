@@ -72,10 +72,10 @@ const RUBRIC_ITEMS: RubricItem[] = [
 ];
 
 const WEIGHT_PERCENTAGES = {
-  TELEMETRY: 25,
-  HYPOTHESIS: 25,
-  BLAST_RADIUS: 30,
-  RCA: 20,
+  'rubric-score-telemetry': 25,
+  'rubric-score-hypothesis': 25,
+  'rubric-score-blast-radius': 30,
+  'rubric-score-rca': 20,
 } as const satisfies Record<RubricItemId, number>;
 
 export default function InterviewerRubric({
@@ -105,7 +105,7 @@ export default function InterviewerRubric({
     let weightedSum = 0;
     let totalWeight = 0;
     (Object.keys(WEIGHT_PERCENTAGES) as RubricItemId[]).forEach((id) => {
-      const weight = WEIGHT_PERCENTAGES[id];
+      const weight = (WEIGHT_PERCENTAGES as Record<string, number>)[id] ?? 25;
       const level = scoreMap[id] ?? 1;
       weightedSum += level * weight;
       totalWeight += weight;
@@ -169,7 +169,7 @@ export default function InterviewerRubric({
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {RUBRIC_ITEMS.map((item) => {
           const currentScore = scoreMap[item.id];
-          const weight = WEIGHT_PERCENTAGES[item.id];
+          const weight = (WEIGHT_PERCENTAGES as Record<string, number>)[item.id] ?? 25;
           const isExpanded = expandedItems.has(item.id);
           const levelInfo =
             currentScore !== undefined
