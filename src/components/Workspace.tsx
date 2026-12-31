@@ -286,4 +286,45 @@ export const Workspace: React.FC<WorkspaceProps> = ({
                 </Badge>
               </div>
               <div className="text-sm text-gray-400">
-                <span className="text-white">Rollback Possible:</span>{' '}
+                <span className="text-white">Risk Level:</span>{' '}
+                <Badge
+                  variant={
+                    activeMitigationModal.action.riskLevel === 'high'
+                      ? 'critical'
+                      : activeMitigationModal.action.riskLevel === 'medium'
+                        ? 'warning'
+                        : 'success'
+                  }
+                >
+                  {activeMitigationModal.action.riskLevel}
+                </Badge>
+              </div>
+            </div>
+            {activeMitigationModal.action.params && Object.keys(activeMitigationModal.action.params).length > 0 && (
+              <div className="text-sm text-gray-400 mb-4">
+                <span className="text-white block">Parameters:</span>
+                <pre className="text-xs text-gray-500 mt-1 break-all">{JSON.stringify(activeMitigationModal.action.params, null, 2)}</pre>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={onMitigationCancel}
+                data-testid="mitigation-modal-cancel-btn"
+                className="px-4 py-2 text-sm text-gray-400 hover:text-white transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => onMitigationConfirm(activeMitigationModal.action.id)}
+                data-testid="mitigation-modal-confirm-btn"
+                className="px-4 py-2 text-sm text-white bg-cyan-600 hover:bg-cyan-500 transition-colors rounded"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
