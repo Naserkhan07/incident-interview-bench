@@ -1,8 +1,7 @@
 import React, { useCallback } from 'react';
-import { useSimulation } from '../hooks/useSimulation';
+import formatVirtualTime, { useSimulation } from '../engine/simulationEngine';
 import { SCENARIOS } from '../data/scenarioCatalog';
 import { ScenarioId, PlaybackSpeed } from '../types/incident';
-import { formatVirtualTime } from '../engine/simulationEngine';
 
 export default function TopBar(): JSX.Element {
   const {

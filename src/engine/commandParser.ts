@@ -1,4 +1,4 @@
-import type { Scenario, LogEntry } from '../types/incident';
+import type { LogEntry } from '../types/incident';
 import type { CommandContext } from '../types/terminal';
 import { SCENARIOS, DEFAULT_SCENARIO_ID } from '../data/scenarioCatalog';
 
@@ -245,4 +245,4 @@ export function executeCommand(raw: string, context: CommandContext): CommandOut
   return handler(parsed, context);
 }
 
-export { parseCommand, CommandHandler, type ParsedCommand, type CommandOutput };
+export { parseCommand, type CommandHandler, type ParsedCommand, type CommandOutput };

@@ -1,10 +1,9 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { TerminalView } from './TerminalView';
-import { LogStreamView } from './LogStreamView';
+import TerminalView from './TerminalView';
+import LogStreamView from './LogStreamView';
 import { MitigationDispatcher } from './MitigationDispatcher';
-import RcaScratchpad from './RcaScratchpad';
+import { RcaScratchpad } from './RcaScratchpad';
 import InterviewerRubric from './InterviewerRubric';
-import { Badge } from './Badge';
 import {
   WorkspaceTab,
   RoleMode,
@@ -12,9 +11,10 @@ import {
   MitigationAction,
   AuditEvent,
   LogEntry,
-  TerminalLine,
   RCADraft,
 } from '../types/incident';
+import { TerminalLine } from '../types/terminal';
+import { SCENARIOS } from '../data/scenarioCatalog';
 
 interface WorkspaceProps {
   state: IncidentState;
@@ -81,6 +81,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('terminal');
   const tabRefs = useRef<HTMLButtonElement[]>([]);
 
+  const scenario = SCENARIOS.find((s) => s.id === state.scenarioId) ?? SCENARIOS[0];
+  const appliedMitigations = (state as unknown as { appliedMitigations?: unknown }).appliedMitigations ?? [];
+
   const tabs: { id: WorkspaceTab; label: string; testId: string; disabled?: boolean }[] = [
     { id: 'terminal', label: 'Terminal', testId: 'tab-btn-terminal' },
     { id: 'logs', label: 'Logs', testId: 'tab-btn-logs' },
@@ -133,15 +136,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({
             autoScrollTestId="log-autoscroll-toggle-btn"
             containerTestId="log-stream-container"
             rowTestIdPrefix="log-entry-row"
-            availableServices={state.scenario.services.map((s) => s.id)}
+            availableServices={scenario.services.map((s: { id: string }) => s.id)}
           />
         );
       case 'mitigations':
         return (
           <MitigationDispatcher
-            scenario={state.scenario}
-            appliedMitigations={state.appliedMitigations}
-            availableActions={state.scenario.mitigations}
+            scenario={scenario as any}
+            appliedMitigations={appliedMitigations as any}
+            availableActions={scenario.mitigations as any}
             onActionSelect={onMitigationSelect}
             onConfirm={onMitigationConfirm}
             onCancel={onMitigationCancel}
@@ -209,8 +212,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({
     onLogLevelFilter,
     logAutoScroll,
     onLogAutoScrollToggle,
-    state.scenario,
-    state.appliedMitigations,
+    scenario,
+    appliedMitigations,
     onMitigationSelect,
     onMitigationConfirm,
     onMitigationCancel,
@@ -237,7 +240,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({
             aria-selected={activeTab === tab.id}
             aria-controls={`panel-${tab.id}`}
             id={`tab-${tab.id}`}
-            onClick={() => !tab.disabled && handleTabClick(tab)}
+            onClick={() => !tab.disabled && handleTabClick(tab.id)}
             disabled={tab.disabled}
             data-testid={tab.testId}
             className={`px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap flex items-center gap-1.5 ${
@@ -248,9 +251,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({
           >
             {tab.label}
             {tab.id === 'rubric' && roleMode === 'interviewer' && (
-              <Badge variant="interviewer" className="ml-1">
-                INT
-              </Badge>
+              <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-600 text-white">INT</span>
             )}
           </button>
         ))}
@@ -273,51 +274,21 @@ export const Workspace: React.FC<WorkspaceProps> = ({
               </div>
               <div className="text-sm text-gray-400">
                 <span className="text-white">Blast Radius:</span>{' '}
-                <Badge
-                  variant={
-                    activeMitigationModal.action.riskLevel === 'high'
-                      ? 'critical'
-                      : activeMitigationModal.action.riskLevel === 'medium'
-                        ? 'warning'
-                        : 'success'
-                  }
-                >
-                  {activeMitigationModal.action.riskLevel}
-                </Badge>
-              </div>
-              <div className="text-sm text-gray-400">
-                <span className="text-white">Risk Level:</span>{' '}
-                <Badge
-                  variant={
-                    activeMitigationModal.action.riskLevel === 'high'
-                      ? 'critical'
-                      : activeMitigationModal.action.riskLevel === 'medium'
-                        ? 'warning'
-                        : 'success'
-                  }
-                >
-                  {activeMitigationModal.action.riskLevel}
-                </Badge>
+                <span className="px-2 py-0.5 text-xs rounded bg-gray-700 text-white">{activeMitigationModal.action.riskLevel}</span>
               </div>
             </div>
-            {activeMitigationModal.action.params && Object.keys(activeMitigationModal.action.params).length > 0 && (
-              <div className="text-sm text-gray-400 mb-4">
-                <span className="text-white block">Parameters:</span>
-                <pre className="text-xs text-gray-500 mt-1 break-all">{JSON.stringify(activeMitigationModal.action.params, null, 2)}</pre>
-              </div>
-            )}
             <div className="flex justify-end gap-2">
               <button
                 onClick={onMitigationCancel}
                 data-testid="mitigation-modal-cancel-btn"
-                className="px-4 py-2 text-sm text-gray-400 hover:text-white transition-colors"
+                className="px-3 py-1.5 text-sm rounded bg-gray-700 text-gray-200 hover:bg-gray-600"
               >
                 Cancel
               </button>
               <button
-                onClick={() => onMitigationConfirm(activeMitigationModal.action.id)}
+                onClick={() => onMitigationConfirm(activeMitigationModal.action!.id)}
                 data-testid="mitigation-modal-confirm-btn"
-                className="px-4 py-2 text-sm text-white bg-cyan-600 hover:bg-cyan-500 transition-colors rounded"
+                className="px-3 py-1.5 text-sm rounded bg-cyan-600 text-white hover:bg-cyan-500"
               >
                 Confirm
               </button>
@@ -328,3 +299,5 @@ export const Workspace: React.FC<WorkspaceProps> = ({
     </div>
   );
 };
+
+export default Workspace;

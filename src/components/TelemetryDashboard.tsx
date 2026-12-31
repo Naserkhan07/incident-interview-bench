@@ -57,8 +57,8 @@ function TimeframeSelector({ value, onChange }: { value: TimeRange; onChange: (v
   );
 }
 
-function ServiceTopology({ services, currentMetrics, virtualTime }: { 
-  services: ServiceDefinition[]; 
+function ServiceTopology({ services, currentMetrics, virtualTime }: {
+  services: ServiceDefinition[];
   currentMetrics: Map<string, MetricPoint>;
   virtualTime: number;
 }) {
@@ -91,7 +91,7 @@ function ServiceTopology({ services, currentMetrics, virtualTime }: {
         const metrics = currentMetrics.get(svc.id);
         const isDatabase = svc.type === 'database';
         const isCache = svc.type === 'cache';
-        
+
         return (
           <div
             key={svc.id}
@@ -114,7 +114,7 @@ function ServiceTopology({ services, currentMetrics, virtualTime }: {
                 <div className="font-mono text-xs text-gray-500">{svc.id}</div>
               </div>
             </div>
-            
+
             <div className="flex-1 flex items-center justify-end gap-4 text-right min-w-0">
               {metrics && (
                 <>
@@ -150,6 +150,7 @@ function ServiceTopology({ services, currentMetrics, virtualTime }: {
 
 function MetricChart({
   series,
+  valueKey,
   title,
   yLabel,
   color,
@@ -158,7 +159,8 @@ function MetricChart({
   virtualTime,
   threshold,
 }: {
-  series: TelemetrySeries;
+  series: MetricPoint[];
+  valueKey: keyof MetricPoint;
   title: string;
   yLabel: string;
   color: string;
@@ -171,24 +173,24 @@ function MetricChart({
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   const { points, minY, maxY } = useMemo(() => {
-    let data = series.points;
+    let data = series.map((p) => ({ timestamp: p.timestamp, value: Number(p[valueKey] ?? 0) }));
     if (timeRange !== 'inception') {
       const cutoff = virtualTime - (timeRange === '5m' ? 300 : timeRange === '15m' ? 900 : 3600);
       data = data.filter((p) => p.timestamp >= cutoff);
     }
     if (data.length === 0) data = [{ timestamp: virtualTime, value: 0 }];
-    
+
     const values = data.map((p) => p.value);
     const minVal = Math.min(...values, threshold ?? Infinity);
     const maxVal = Math.max(...values, threshold ?? -Infinity);
     const padding = (maxVal - minVal) * 0.1 || 1;
-    
+
     return {
       points: data,
       minY: minVal - padding,
       maxY: maxVal + padding,
     };
-  }, [series, timeRange, virtualTime, threshold]);
+  }, [series, valueKey, timeRange, virtualTime, threshold]);
 
   const width = containerRef.current?.clientWidth ?? 400;
   const innerWidth = width - CHART_PADDING.left - CHART_PADDING.right;
@@ -256,8 +258,7 @@ function MetricChart({
               <stop offset="100%" stopColor={color} stopOpacity="0" />
             </linearGradient>
           </defs>
-          
-          {/* Grid lines */}
+
           <g stroke="currentColor" strokeWidth="0.5" opacity="0.1">
             {yTicks.map((v, i) => (
               <line key={i} x1={CHART_PADDING.left} y1={yScale(v)} x2={width - CHART_PADDING.right} y2={yScale(v)} />
@@ -267,7 +268,6 @@ function MetricChart({
             ))}
           </g>
 
-          {/* Threshold line */}
           {thresholdPath && (
             <path
               d={thresholdPath}
@@ -279,7 +279,6 @@ function MetricChart({
             />
           )}
 
-          {/* Area fill */}
           {points.length > 1 && (
             <path
               d={`${pathData} L ${xScale(points[points.length - 1].timestamp)} ${CHART_PADDING.top + innerHeight} L ${CHART_PADDING.left} ${CHART_PADDING.top + innerHeight} Z`}
@@ -287,146 +286,92 @@ function MetricChart({
             />
           )}
 
-          {/* Line */}
           {pathData && (
-            <path
-              d={pathData}
-              stroke={color}
-              strokeWidth="2"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <path d={pathData} fill="none" stroke={color} strokeWidth="2" />
           )}
 
-          {/* Current value indicator */}
-          {points.length > 0 && (
-            <g>
-              <circle
-                cx={xScale(points[points.length - 1].timestamp)}
-                cy={yScale(points[points.length - 1].value)}
-                r={4}
-                fill={color}
-                stroke="#0d1117"
-                strokeWidth={2}
-              />
-            </g>
-          )}
-        </svg>
+          {points.map((p, i) => (
+            <circle key={i} cx={xScale(p.timestamp)} cy={yScale(p.value)} r="2" fill={color} />
+          ))}
 
-        {/* Y-axis labels */}
-        <div className="absolute left-0 top-0 h-full flex flex-col justify-between px-1 pointer-events-none">
-          {yTicks.slice().reverse().map((v, i) => (
-            <div key={i} className="font-mono text-[10px] text-gray-500 -ml-12 w-12 text-right">
+          {yTicks.map((v, i) => (
+            <text key={`y-${i}`} x={CHART_PADDING.left - 8} y={yScale(v)} textAnchor="end" dominantBaseline="middle" className="text-xs fill-gray-500 font-mono">
               {formatValue(v)}
-            </div>
+            </text>
           ))}
-        </div>
 
-        {/* X-axis labels */}
-        <div className="absolute bottom-0 left-0 right-0 flex justify-between px-1 pointer-events-none -mb-8">
           {xTicks.map((t, i) => (
-            <div key={i} className="font-mono text-[10px] text-gray-500 w-16 text-center">
-              T+{formatTime(t)}
-            </div>
+            <text key={`x-${i}`} x={xScale(t)} y={CHART_HEIGHT - 10} textAnchor="middle" className="text-xs fill-gray-500 font-mono">
+              {formatTime(t)}
+            </text>
           ))}
-        </div>
+        </svg>
       </div>
     </div>
   );
 }
 
-export default function TelemetryDashboard() {
-  const {
-    state,
-    virtualTime,
-    timeRange,
-    setTimeRange,
-  } = useSimulation();
-
-  const currentMetrics = useMemo(() => getCurrentMetrics(state.scenarioId, virtualTime), [state.scenarioId, virtualTime]);
-  
-  const latencySeries = useMemo(() => buildTelemetrySeries(state.scenarioId, 'latencyP99', virtualTime), [state.scenarioId, virtualTime]);
-  const errorSeries = useMemo(() => buildTelemetrySeries(state.scenarioId, 'errorRate', virtualTime), [state.scenarioId, virtualTime]);
-  const saturationSeries = useMemo(() => buildTelemetrySeries(state.scenarioId, 'cpu', virtualTime), [state.scenarioId, virtualTime]);
-
-  const activeAlert = useMemo(() => {
-    const checkoutMetrics = currentMetrics.get('checkout-svc');
-    if (checkoutMetrics && (checkoutMetrics.latencyP99 > 5000 || checkoutMetrics.errorRate > 0.1)) {
-      return {
-        message: `CRITICAL: CheckoutService P99 ${checkoutMetrics.latencyP99.toFixed(0)}ms | Error Rate ${(checkoutMetrics.errorRate * 100).toFixed(1)}% | DB Pool Exhausted`,
-        severity: 'critical' as const,
-      };
-    }
-    const analyticsMetrics = currentMetrics.get('analytics-sync');
-    if (analyticsMetrics && analyticsMetrics.latencyP99 > 2000) {
-      return {
-        message: `WARNING: AnalyticsSync latency elevated (${analyticsMetrics.latencyP99.toFixed(0)}ms P99)`,
-        severity: 'warning' as const,
-      };
-    }
-    return null;
-  }, [currentMetrics]);
+export function TelemetryDashboard() {
+  const { virtualTime } = useSimulation();
+  const [timeRange, setTimeRange] = useState<TimeRange>('5m');
+  const currentMetrics = getCurrentMetrics(virtualTime);
+  const telemetrySeries: TelemetrySeries = buildTelemetrySeries(virtualTime);
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-gray-950" data-testid="telemetry-dashboard">
-      {/* Alert Banner */}
-      {activeAlert && (
-        <div className="p-4 border-b border-gray-800">
-          <AlertBanner message={activeAlert.message} severity={activeAlert.severity} />
-        </div>
-      )}
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-mono text-lg font-semibold text-gray-100">Telemetry Dashboard</h2>
+        <TimeframeSelector value={timeRange} onChange={setTimeRange} />
+      </div>
 
-      {/* Service Topology */}
-      <section className="p-4 border-b border-gray-800 overflow-y-auto flex-1 min-h-0" aria-labelledby="topology-heading">
-        <div className="flex items-center justify-between mb-3">
-          <h2 id="topology-heading" className="font-mono text-sm font-medium text-gray-200">Service Topology</h2>
-          <TimeframeSelector value={timeRange} onChange={setTimeRange} />
-        </div>
-        <ServiceTopology 
-          services={TOPOLOGY_SERVICES} 
-          currentMetrics={currentMetrics}
-          virtualTime={virtualTime}
-        />
-      </section>
+      <ServiceTopology services={TOPOLOGY_SERVICES} currentMetrics={currentMetrics} virtualTime={virtualTime} />
 
-      {/* Metric Charts */}
-      <section className="p-4 space-y-4 overflow-y-auto flex-1 min-h-0" aria-labelledby="charts-heading">
-        <h2 id="charts-heading" className="font-mono text-sm font-medium text-gray-200">Real-Time Metrics</h2>
-        
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <MetricChart
-          series={latencySeries}
-          title="Latency (P50 / P95 / P99)"
+          series={telemetrySeries.latency}
+          valueKey="latencyP99"
+          title="Latency (P99)"
           yLabel="ms"
-          color="#06b6d4"
-          dataTestId="telemetry-chart-latency"
+          color="#22d3ee"
+          dataTestId="latency-chart"
           timeRange={timeRange}
           virtualTime={virtualTime}
-          threshold={150}
+          threshold={1000}
         />
-
         <MetricChart
-          series={errorSeries}
-          title="Error Rate (5xx %)"
+          series={telemetrySeries.errors}
+          valueKey="errorRate"
+          title="Error Rate"
           yLabel="%"
-          color="#ef4444"
-          dataTestId="telemetry-chart-errors"
+          color="#f87171"
+          dataTestId="errors-chart"
           timeRange={timeRange}
           virtualTime={virtualTime}
-          threshold={0.1}
+          threshold={0.05}
         />
-
         <MetricChart
-          series={saturationSeries}
-          title="Resource Saturation (CPU %)"
-          yLabel="%"
-          color="#f59e0b"
-          dataTestId="telemetry-chart-saturation"
+          series={telemetrySeries.saturation}
+          valueKey="connectionPoolUsed"
+          title="Connection Pool Saturation"
+          yLabel="connections"
+          color="#fbbf24"
+          dataTestId="saturation-chart"
           timeRange={timeRange}
           virtualTime={virtualTime}
-          threshold={80}
         />
-      </section>
+        <MetricChart
+          series={telemetrySeries.traffic}
+          valueKey="qps"
+          title="Traffic"
+          yLabel="qps"
+          color="#34d399"
+          dataTestId="traffic-chart"
+          timeRange={timeRange}
+          virtualTime={virtualTime}
+        />
+      </div>
     </div>
   );
 }
+
+export default TelemetryDashboard;
