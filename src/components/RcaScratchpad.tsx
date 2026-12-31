@@ -126,10 +126,6 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
     return null;
   };
 
-  const hasAnyContent = Object.values(draft).some(
-    (v, i) => typeof v === 'string' && v.trim().length > 0 && i < 5
-  );
-
   return (
     <div
       className="h-full flex flex-col bg-slate-950 border-l border-slate-800"
@@ -262,8 +258,8 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             id="rca-impact-input"
             value={draft.impact}
             onChange={(e) => handleChange('impact', e.target.value)}
-            rows={3}
-            placeholder="Describe the business and customer impact"
+            rows={4}
+            placeholder="Describe user-facing and business impact"
             className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
             readOnly={isInterviewerView}
           />
@@ -280,4 +276,21 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             data-testid="rca-action-items-input"
             id="rca-action-items-input"
             value={draft.actionItems}
-            onChange={(e) => handleChange('action
+            onChange={(e) => handleChange('actionItems', e.target.value)}
+            rows={5}
+            placeholder="List corrective and preventive actions"
+            className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+            readOnly={isInterviewerView}
+          />
+          {getFieldError('actionItems') && (
+            <p className="text-xs text-red-400">{getFieldError('actionItems')}</p>
+          )}
+        </section>
+
+        {saveStatus === 'error' && (
+          <p className="text-xs text-red-400">Failed to save draft. Please try again.</p>
+        )}
+      </div>
+    </div>
+  );
+};
