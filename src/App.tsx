@@ -1,36 +1,34 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 
-import type { IncidentState, ScenarioId } from './types/incident';
-import { DEFAULT_SIMULATION_CONFIG } from './types/incident';
-
-import { createInitialState, recordAuditEvent } from './engine/simulationEngine';
-
-import { DEFAULT_SCENARIO_ID, SCENARIOS } from './data/scenarioCatalog';
+import { useSimulation } from './hooks/useSimulation';
+import TopBar from './components/TopBar';
+import LogStreamView from './components/LogStreamView';
+import MitigationDispatcher from './components/MitigationDispatcher';
+import RcaScratchpad from './components/RcaScratchpad';
+import TelemetryDashboard from './components/TelemetryDashboard';
 
 function App() {
-  const [incidentState, setIncidentState] = useState<IncidentState | null>(null);
-  const selectedScenarioId: ScenarioId = DEFAULT_SCENARIO_ID;
+  const { scenarioId, playbackSpeed, roleMode, dispatch } = useSimulation();
 
-  useEffect(() => {
-    const scenario = SCENARIOS.find((s) => s.id === selectedScenarioId) || SCENARIOS[0]!;
-    const initialState = createInitialState(scenario, DEFAULT_SIMULATION_CONFIG);
-    setIncidentState(initialState);
-
-    recordAuditEvent(initialState, {
-      id: crypto.randomUUID(),
-      type: 'scenario_start',
-      timestamp: initialState.virtualTime,
-      realTimestamp: Date.now(),
-      details: { scenarioId: selectedScenarioId },
-    });
-  }, [selectedScenarioId]);
-
-  return React.createElement(
-    'div',
-    null,
-    incidentState
-      ? React.createElement('pre', null, JSON.stringify(incidentState, null, 2))
-      : React.createElement('div', null, 'Loading...')
+  return (
+    <div className="incident-bench" data-testid="app">
+      <TopBar
+        scenarioId={scenarioId}
+        playbackSpeed={playbackSpeed}
+        roleMode={roleMode}
+        onDispatch={dispatch}
+      />
+      <div className="incident-bench__body" data-testid="app-body">
+        <aside className="incident-bench__sidebar" data-testid="app-sidebar">
+          <LogStreamView />
+          <RcaScratchpad />
+        </aside>
+        <main className="incident-bench__main" data-testid="app-main">
+          <TelemetryDashboard />
+          <MitigationDispatcher />
+        </main>
+      </div>
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { RubricScores, RubricItemId, RubricLevel, AuditEvent, RUBRIC_ITEMS, RUBRIC_WEIGHTS } from '../types/incident';
+import { RubricScores, RubricItemId, RubricLevel, AuditEvent, RUBRIC_ITEMS } from '../types/incident';
 
 interface InterviewerRubricProps {
   scores: RubricScores;
@@ -73,7 +73,6 @@ export default function InterviewerRubric({
 
   return (
     <div data-testid="interviewer-rubric-container" className="h-full flex flex-col overflow-hidden bg-slate-950">
-      {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 bg-slate-900/50">
         <h2 className="text-slate-100 font-semibold text-lg flex items-center gap-2">
           <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -88,7 +87,6 @@ export default function InterviewerRubric({
         </div>
       </div>
 
-      {/* Rubric Items */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {RUBRIC_ITEMS.map((item) => {
           const currentScore = scores[item.id];
@@ -182,7 +180,6 @@ export default function InterviewerRubric({
           );
         })}
 
-        {/* Private Notes */}
         <div className="bg-slate-900/50 border border-slate-800 rounded-lg p-4">
           <label className="block text-slate-300 text-sm font-medium mb-2 flex items-center gap-2">
             <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -202,7 +199,6 @@ export default function InterviewerRubric({
         </div>
       </div>
 
-      {/* Audit Trail Feed */}
       <div className="border-t border-slate-800 bg-slate-900/50">
         <div className="px-4 py-3 flex items-center justify-between border-b border-slate-800">
           <h3 className="text-slate-100 font-medium flex items-center gap-2">
@@ -213,14 +209,14 @@ export default function InterviewerRubric({
           </h3>
           <span className="text-slate-500 text-xs font-mono">{auditTrail.length} events</span>
         </div>
-        <div className="max-h-48 overflow-y-auto p-3 space-y-2">
+        <div className="max-h-48 overflow-y-auto p-4 space-y-2">
           {auditTrail.length === 0 ? (
-            <p className="text-slate-600 text-sm text-center py-4">No candidate actions recorded yet.</p>
+            <p className="text-slate-500 text-sm">No candidate actions recorded yet.</p>
           ) : (
             auditTrail.map((event) => (
-              <div key={event.id} className="flex items-start gap-2 text-xs font-mono">
-                <span className="text-slate-500 shrink-0">T+{event.timestamp}s</span>
-                <span className="text-slate-300">{event.description ?? event.type}</span>
+              <div key={event.id} className="text-xs font-mono text-slate-400 border-l-2 border-slate-700 pl-3 py-1">
+                <span className="text-slate-500">T+{event.timestamp}s</span>{' '}
+                <span className="text-slate-300">{event.type}</span>
               </div>
             ))
           )}
@@ -229,3 +225,5 @@ export default function InterviewerRubric({
     </div>
   );
 }
+
+export { InterviewerRubric };

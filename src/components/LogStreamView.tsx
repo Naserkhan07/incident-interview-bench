@@ -1,7 +1,18 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { LogEntry, Severity } from '../types/incident';
 import { getFilteredLogs } from '../engine/simulationEngine';
-import { useSimulation } from '../hooks/useSimulation';
+
+export interface LogStreamViewProps {
+  state: {
+    logs: LogEntry[];
+    clock: { formatted: string };
+    [key: string]: unknown;
+  };
+  dispatch?: (action: { type: string; payload?: unknown }) => void;
+  applyMitigation?: (mitigationId: string) => Promise<void> | void;
+  recordAuditEvent?: (event: { type: string; payload?: unknown }) => void;
+  dataTestid?: string;
+}
 
 const SEVERITY_COLORS: Record<Severity, string> = {
   INFO: 'text-blue-400',
@@ -24,15 +35,16 @@ const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
   { value: 'FATAL', label: 'FATAL' },
 ];
 
-export default function LogStreamView(): React.ReactElement {
-  const { state, dispatch } = useSimulation();
+export default function LogStreamView({
+  state,
+  dataTestid,
+}: LogStreamViewProps): React.ReactElement {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedService, setSelectedService] = useState<string>('all');
   const [selectedLevels, setSelectedLevels] = useState<Severity[]>(['INFO', 'WARN', 'ERROR', 'FATAL']);
   const [autoScroll, setAutoScroll] = useState(true);
   const [regexError, setRegexError] = useState<string | null>(null);
   const logContainerRef = useRef<HTMLDivElement>(null);
-  const previousLogCount = useRef(0);
 
   const services = useMemo(() => {
     const serviceSet = new Set<string>();
@@ -68,7 +80,6 @@ export default function LogStreamView(): React.ReactElement {
     if (autoScroll && logContainerRef.current) {
       logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
     }
-    previousLogCount.current = filteredLogs.length;
   }, [filteredLogs.length, autoScroll]);
 
   const handleSearchChange = useCallback((value: string) => {
@@ -80,9 +91,9 @@ export default function LogStreamView(): React.ReactElement {
   }, []);
 
   const handleLevelToggle = useCallback((level: Severity) => {
-    setSelectedLevels(prev => 
-      prev.includes(level) 
-        ? prev.filter(l => l !== level) 
+    setSelectedLevels(prev =>
+      prev.includes(level)
+        ? prev.filter(l => l !== level)
         : [...prev, level].sort((a, b) => SEVERITY_OPTIONS.findIndex(o => o.value === a) - SEVERITY_OPTIONS.findIndex(o => o.value === b))
     );
   }, []);
@@ -97,14 +108,14 @@ export default function LogStreamView(): React.ReactElement {
     }
   }, []);
 
-  const formatTimestamp = (ts: string) => {
+  const formatTimestamp = (ts: number | string) => {
     const date = new Date(ts);
-    return date.toLocaleTimeString('en-US', { 
-      hour12: false, 
-      hour: '2-digit', 
-      minute: '2-digit', 
+    return date.toLocaleTimeString('en-US', {
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
       second: '2-digit',
-      fractionalSecondDigits: 3 
+      fractionalSecondDigits: 3
     });
   };
 
@@ -118,7 +129,7 @@ export default function LogStreamView(): React.ReactElement {
   };
 
   return (
-    <div className="flex flex-col h-full bg-gray-950 text-gray-100 font-mono text-xs" data-testid="log-stream-container">
+    <div className="flex flex-col h-full bg-gray-950 text-gray-100 font-mono text-xs" data-testid={dataTestid ?? 'log-stream-container'}>
       <div className="flex flex-col sm:flex-row gap-3 p-3 border-b border-gray-800 bg-gray-900/50">
         <div className="relative flex-1 min-w-0">
           <input
@@ -137,7 +148,7 @@ export default function LogStreamView(): React.ReactElement {
             </div>
           )}
         </div>
-        
+
         <div className="flex items-center gap-2">
           <select
             value={selectedService}
@@ -151,7 +162,7 @@ export default function LogStreamView(): React.ReactElement {
               <option key={service} value={service}>{service}</option>
             ))}
           </select>
-          
+
           <div className="relative" data-testid="log-level-filter-selector">
             <button
               type="button"
@@ -187,12 +198,12 @@ export default function LogStreamView(): React.ReactElement {
               ))}
             </div>
           </div>
-          
+
           <button
             onClick={handleAutoScrollToggle}
             className={`px-3 py-2 rounded text-gray-100 transition-colors flex items-center gap-1.5 ${
-              autoScroll 
-                ? 'bg-blue-600/80 hover:bg-blue-600 text-white' 
+              autoScroll
+                ? 'bg-blue-600/80 hover:bg-blue-600 text-white'
                 : 'bg-gray-800 hover:bg-gray-700 border border-gray-700'
             }`}
             data-testid="log-autoscroll-toggle-btn"
@@ -221,7 +232,7 @@ export default function LogStreamView(): React.ReactElement {
           </div>
         ) : (
           filteredLogs.map((log, index) => (
-            <LogEntryRow 
+            <LogEntryRow
               key={`${log.timestamp}-${log.traceId}-${index}`}
               log={log}
               index={index}
@@ -257,7 +268,7 @@ function LogEntryRow({ log, index }: LogEntryRowProps): React.ReactElement {
       <div className="text-gray-500 whitespace-nowrap font-mono text-[11px] leading-none pt-0.5">
         {formatTimestamp(log.timestamp)}
       </div>
-      
+
       <div className="flex items-center gap-2">
         <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${badgeColor} whitespace-nowrap flex items-center gap-1`}>
           <span>{icon}</span>
@@ -265,7 +276,7 @@ function LogEntryRow({ log, index }: LogEntryRowProps): React.ReactElement {
         </span>
         <span className="text-gray-400 text-[11px] font-medium whitespace-nowrap truncate max-w-[140px]">{log.service}</span>
       </div>
-      
+
       <div className="flex-1 min-w-0">
         <div className="flex items-start gap-2">
           <span className={`${severityColor} whitespace-pre-wrap break-words text-sm leading-relaxed`}>
@@ -273,38 +284,18 @@ function LogEntryRow({ log, index }: LogEntryRowProps): React.ReactElement {
           </span>
         </div>
         {log.traceId && (
-          <div className="flex items-center gap-2 mt-1 text-[10px] text-gray-500">
-            <span className="font-mono bg-gray-800 px-1.5 py-0.5 rounded border border-gray-700">
-              trace: {log.traceId}
-            </span>
-            {log.metadata && Object.keys(log.metadata).length > 0 && (
-              <span className="font-mono bg-gray-800 px-1.5 py-0.5 rounded border border-gray-700">
-                {JSON.stringify(log.metadata)}
-              </span>
-            )}
+          <div className="mt-1 flex items-center gap-1 text-gray-500 text-[10px]">
+            <span>traceId:</span>
+            <span className="text-gray-400 truncate max-w-[200px]">{log.traceId}</span>
+          </div>
+        )}
+        {log.spanId && (
+          <div className="mt-1 flex items-center gap-1 text-gray-500 text-[10px]">
+            <span>spanId:</span>
+            <span className="text-gray-400 truncate max-w-[200px]">{log.spanId}</span>
           </div>
         )}
       </div>
     </div>
   );
-}
-
-function getSeverityIcon(severity: Severity): string {
-  switch (severity) {
-    case 'INFO': return 'ℹ';
-    case 'WARN': return '⚠';
-    case 'ERROR': return '✖';
-    case 'FATAL': return '☠';
-  }
-}
-
-function formatTimestamp(ts: string): string {
-  const date = new Date(ts);
-  return date.toLocaleTimeString('en-US', { 
-    hour12: false, 
-    hour: '2-digit', 
-    minute: '2-digit', 
-    second: '2-digit',
-    fractionalSecondDigits: 3 
-  });
 }

@@ -281,14 +281,18 @@ export const Workspace: React.FC<WorkspaceProps> = ({
               <button
                 onClick={onMitigationCancel}
                 data-testid="mitigation-modal-cancel-btn"
-                className="px-3 py-1.5 text-sm rounded bg-gray-700 text-gray-200 hover:bg-gray-600"
+                className="px-4 py-2 text-sm font-medium text-gray-300 hover:text-white transition-colors"
               >
                 Cancel
               </button>
               <button
-                onClick={() => onMitigationConfirm(activeMitigationModal.action!.id)}
+                onClick={() => {
+                  if (activeMitigationModal.action) {
+                    onMitigationConfirm(activeMitigationModal.action.id);
+                  }
+                }}
                 data-testid="mitigation-modal-confirm-btn"
-                className="px-3 py-1.5 text-sm rounded bg-cyan-600 text-white hover:bg-cyan-500"
+                className="px-4 py-2 text-sm font-medium text-white bg-cyan-600 hover:bg-cyan-500 transition-colors rounded"
               >
                 Confirm
               </button>
@@ -299,5 +303,3 @@ export const Workspace: React.FC<WorkspaceProps> = ({
     </div>
   );
 };
-
-export default Workspace;

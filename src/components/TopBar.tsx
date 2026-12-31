@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import formatVirtualTime, { useSimulation } from '../engine/simulationEngine';
+import formatVirtualTime, { useSimulation } from '../hooks/useSimulation';
 import { SCENARIOS } from '../data/scenarioCatalog';
 import { ScenarioId, PlaybackSpeed } from '../types/incident';
 

@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { useSimulation } from '../hooks/useSimulation';
 import { MitigationStatus } from '../types/incident';
 
 interface MitigationAction {
@@ -7,6 +6,21 @@ interface MitigationAction {
   name: string;
   description: string;
   scenarioId: string;
+}
+
+interface MitigationDispatcherProps {
+  state: {
+    scenarioId: string;
+    virtualTime: string;
+    virtualTimeMs: number;
+  };
+  applyMitigation: (mitigationId: string) => Promise<void>;
+  recordAuditEvent: (event: {
+    type: string;
+    timestamp: number;
+    virtualTime: string;
+    payload: Record<string, unknown>;
+  }) => void;
 }
 
 const MITIGATION_ACTIONS: MitigationAction[] = [
@@ -110,8 +124,11 @@ function Badge({
   );
 }
 
-export function MitigationDispatcher(): JSX.Element {
-  const { state, applyMitigation, recordAuditEvent } = useSimulation();
+export function MitigationDispatcher({
+  state,
+  applyMitigation,
+  recordAuditEvent,
+}: MitigationDispatcherProps): JSX.Element {
   const [selectedMitigation, setSelectedMitigation] = useState<MitigationAction | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [executingId, setExecutingId] = useState<string | null>(null);
@@ -270,7 +287,7 @@ export function MitigationDispatcher(): JSX.Element {
                 <button
                   onClick={() => handleMitigationClick(mitigation)}
                   disabled={isExecuting || status === 'success' || status === 'in_progress'}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded transition-colors"
                 >
                   {isExecuting ? 'Executing...' : status === 'success' ? 'Applied' : 'Execute'}
                 </button>
@@ -280,52 +297,25 @@ export function MitigationDispatcher(): JSX.Element {
         })}
       </div>
 
-      <div className="border-t border-gray-700 pt-4">
-        <h3 className="font-medium text-gray-100 mb-3">Mitigation History Timeline</h3>
-        <div
-          className="space-y-2 max-h-64 overflow-y-auto"
-          data-testid="mitigation-history-timeline"
-        >
-          {history.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center">No mitigation history yet.</p>
-          ) : (
-            history.map(entry => {
-              const mitigation = MITIGATION_ACTIONS.find(m => m.id === entry.mitigationId);
-              return (
-                <div
-                  key={entry.id}
-                  className="flex items-center gap-3 text-sm p-2 bg-gray-800/30 rounded border border-gray-700/50"
-                >
-                  <span className="text-gray-400">{entry.virtualTime}</span>
-                  {getStatusBadge(entry.status)}
-                  <span className="flex-1 text-gray-300">{mitigation?.name || entry.mitigationId}</span>
-                  <span className="text-gray-500">{new Date(entry.timestamp).toLocaleTimeString()}</span>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-
       {modalOpen && selectedMitigation && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" data-testid="mitigation-confirm-modal">
-          <div className="bg-gray-800 border border-gray-600 rounded-lg p-6 w-full max-w-md">
+          <div className="bg-gray-800 border border-gray-700 rounded-lg p-6 w-full max-w-md shadow-2xl">
             <h3 className="text-lg font-semibold text-gray-100 mb-2">Confirm Mitigation</h3>
             <p className="text-sm text-gray-300 mb-4">
               Are you sure you want to execute <strong className="text-gray-100">{selectedMitigation.name}</strong>?
             </p>
-            <p className="text-xs text-gray-400 mb-4">{selectedMitigation.description}</p>
-            <div className="flex justify-end gap-2">
+            <p className="text-xs text-gray-400 mb-6">{selectedMitigation.description}</p>
+            <div className="flex justify-end gap-3">
               <button
                 onClick={handleCancel}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm font-medium transition-colors"
+                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleConfirm}
                 disabled={executingId === selectedMitigation.id}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-gray-700 text-white rounded transition-colors"
               >
                 {executingId === selectedMitigation.id ? 'Executing...' : 'Confirm'}
               </button>
@@ -333,6 +323,28 @@ export function MitigationDispatcher(): JSX.Element {
           </div>
         </div>
       )}
+
+      <div className="mt-4">
+        <h3 className="text-sm font-semibold text-gray-300 mb-2">Execution History</h3>
+        {history.length === 0 ? (
+          <p className="text-xs text-gray-500">No mitigations executed yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {history.slice().reverse().map(entry => (
+              <div
+                key={entry.id}
+                className="flex items-center justify-between gap-3 px-3 py-2 bg-gray-800/50 border border-gray-700 rounded text-xs"
+              >
+                <div>
+                  <span className="font-medium text-gray-200">{entry.mitigationId}</span>
+                  <span className="text-gray-500 ml-2">@{entry.virtualTime}</span>
+                </div>
+                {getStatusBadge(entry.status)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

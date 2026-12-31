@@ -384,99 +384,103 @@ export const SCENARIOS: readonly Scenario[] = [
     },
     logPatterns: {
       'analytics-sync': [
-        { level: 'INFO', pattern: 'worker started for sync batch #\\d+', frequency: 30 },
-        { level: 'DEBUG', pattern: 'acquired db handle from shared pool \\(pool_idle: 0, active: \\d+\\)', frequency: 30 },
-        { level: 'WARN', pattern: 'context deadline exceeded while waiting for query ack; leaking goroutine', frequency: 30 },
-        { level: 'DEBUG', pattern: 'releasing db handle back to pool', frequency: 0 },
+        { level: 'INFO', pattern: 'worker started for sync batch #', frequency: 5 },
+        { level: 'WARN', pattern: 'connection checkout took >5s', frequency: 12 },
+        { level: 'ERROR', pattern: 'context deadline exceeded while waiting for query ack', frequency: 45 },
+        { level: 'ERROR', pattern: 'leaking goroutine: db handle not returned to pool', frequency: 120 },
       ],
       'checkout-svc': [
-        { level: 'ERROR', pattern: 'timeout waiting for database connection pool slot after 10000ms', frequency: 50 },
-        { level: 'WARN', pattern: 'HTTP 503 returned for /api/checkout', frequency: 50 },
-        { level: 'INFO', pattern: 'healthz check failed: database connection unavailable', frequency: 10 },
+        { level: 'INFO', pattern: 'checkout request received', frequency: 100 },
+        { level: 'WARN', pattern: 'upstream postgres timeout', frequency: 30 },
+        { level: 'ERROR', pattern: '503 Service Unavailable', frequency: 150 },
+        { level: 'ERROR', pattern: 'connection pool exhausted', frequency: 200 },
       ],
       'postgres-primary': [
-        { level: 'WARN', pattern: 'remaining connection slots reserved for non-replication superuser connections', frequency: 5 },
-        { level: 'INFO', pattern: 'idle in transaction timeout triggered for pid \\d+', frequency: 0 },
+        { level: 'INFO', pattern: 'new connection established', frequency: 200 },
+        { level: 'WARN', pattern: 'idle in transaction connection detected', frequency: 194 },
+        { level: 'ERROR', pattern: 'remaining connection slots are reserved', frequency: 5 },
+        { level: 'FATAL', pattern: 'sorry, too many clients already', frequency: 12 },
+      ],
+      'payment-gateway': [
+        { level: 'INFO', pattern: 'payment request received', frequency: 80 },
+        { level: 'WARN', pattern: 'checkout-svc response slow', frequency: 25 },
+        { level: 'ERROR', pattern: 'upstream timeout calling checkout-svc', frequency: 40 },
+      ],
+      'redis-catalog': [
+        { level: 'INFO', pattern: 'cache hit', frequency: 500 },
+        { level: 'INFO', pattern: 'cache miss', frequency: 30 },
       ],
     },
     alerts: [
       {
-        id: 'alert-checkout-p99',
+        id: 'alert-checkout-p99-high',
         name: 'CheckoutServiceP99High',
         severity: 'CRITICAL',
         service: 'checkout-svc',
-        message: 'Checkout Service P99 latency > 8000ms for 2m',
+        message: 'Checkout service P99 latency exceeds 8s threshold',
         firedAt: 0,
         acknowledged: false,
-        runbookUrl: 'https://runbooks.internal/checkout-p99-high',
+        runbookUrl: 'https://runbooks.example.com/checkout-p99-high',
       },
       {
-        id: 'alert-db-pool-exhausted',
-        name: 'PostgresConnectionPoolExhausted',
+        id: 'alert-postgres-connections',
+        name: 'PostgresConnectionsCritical',
         severity: 'CRITICAL',
         service: 'postgres-primary',
-        message: 'PostgreSQL connection pool at 200/200 (100%)',
-        firedAt: 30,
+        message: 'PostgreSQL connection pool at 100% utilization (200/200)',
+        firedAt: -200,
         acknowledged: false,
-        runbookUrl: 'https://runbooks.internal/pg-pool-exhausted',
+        runbookUrl: 'https://runbooks.example.com/postgres-connections',
+      },
+      {
+        id: 'alert-analytics-errors',
+        name: 'AnalyticsSyncErrors',
+        severity: 'WARNING',
+        service: 'analytics-sync',
+        message: 'Analytics sync worker error rate elevated',
+        firedAt: -300,
+        acknowledged: false,
+        runbookUrl: 'https://runbooks.example.com/analytics-errors',
       },
     ],
   },
   {
-    id: 'scenario-kafka-rebalance',
-    name: 'Payment Pipeline: Cascading Kafka Rebalance Storm',
+    id: 'scenario-cache-stampede',
+    name: 'Flash Sale: Redis Cache Stampede',
     description:
-      'Long GC pause on pay-worker-03 exceeded max.poll.interval.ms (300s), triggering infinite group rebalance loop. Consumer lag surges to 450k with zero throughput on payment webhooks.',
-    tags: ['kafka', 'consumer-group', 'gc-pause', 'rebalance', 'java'],
-    severity: 'SEV-1',
-    initialTimeOffsetSeconds: 180,
+      'A flash sale event caused a cache stampede on redis-catalog when a popular product key expired simultaneously. Thousands of requests hit PostgreSQL directly, causing CPU saturation and query backlog.',
+    tags: ['cache', 'redis', 'stampede', 'postgresql', 'scaling'],
+    severity: 'SEV-2',
+    initialTimeOffsetSeconds: 120,
     services: [
       {
-        id: 'payment-gateway',
-        name: 'Payment Gateway',
+        id: 'catalog-svc',
+        name: 'Catalog Service',
         type: 'api',
         namespace: 'prod',
-        replicas: 6,
-        healthyReplicas: 6,
+        replicas: 8,
+        healthyReplicas: 8,
         cpuLimit: '1000m',
         memoryLimit: '1Gi',
-        dependencies: ['kafka-cluster', 'postgres-primary'],
+        dependencies: ['redis-catalog', 'postgres-primary'],
         healthEndpoint: '/healthz',
-        labels: { app: 'payment-gateway', tier: 'frontend' },
+        labels: { app: 'catalog-svc', tier: 'frontend' },
       },
       {
-        id: 'pay-worker',
-        name: 'Payment Worker Consumer Group',
-        type: 'worker',
+        id: 'redis-catalog',
+        name: 'Redis Catalog Cache',
+        type: 'cache',
         namespace: 'prod',
-        replicas: 8,
-        healthyReplicas: 7,
+        replicas: 1,
+        healthyReplicas: 1,
         cpuLimit: '2000m',
-        memoryLimit: '4Gi',
-        dependencies: ['kafka-cluster', 'postgres-primary'],
-        labels: { app: 'pay-worker', tier: 'background', consumerGroup: 'payment-processor' },
-        metadata: {
-          consumerGroup: 'payment-processor',
-          avgPollIntervalMs: 250,
-          maxPollIntervalMs: 300000,
-          currentLag: 450000,
-        },
-      },
-      {
-        id: 'kafka-cluster',
-        name: 'Kafka Cluster',
-        type: 'queue',
-        namespace: 'prod',
-        replicas: 5,
-        healthyReplicas: 5,
-        cpuLimit: '4000m',
-        memoryLimit: '16Gi',
+        memoryLimit: '8Gi',
         dependencies: [],
-        labels: { app: 'kafka', tier: 'infrastructure' },
+        labels: { app: 'redis', role: 'master' },
         metadata: {
-          underReplicatedPartitions: 12,
-          offlinePartitions: 0,
-          isrShrinksPerMin: 45,
+          memoryUsedPercent: 88,
+          connectedClients: 450,
+          keyspaceHitsPercent: 40,
         },
       },
       {
@@ -492,216 +496,184 @@ export const SCENARIOS: readonly Scenario[] = [
         labels: { app: 'postgres', role: 'primary' },
         metadata: {
           maxConnections: 200,
-          currentConnections: 180,
-          idleInTransaction: 12,
-          activeQueries: 45,
-          cpuPercent: 35,
-          memoryPercent: 55,
-          iopsUtilization: 40,
+          currentConnections: 195,
+          idleInTransaction: 10,
+          activeQueries: 185,
+          cpuPercent: 92,
+          memoryPercent: 70,
+          iopsUtilization: 85,
         },
       },
     ],
     initialTelemetry: {
-      timestamp: 180,
+      timestamp: 120,
       latency: {
-        p50: 3500,
+        p50: 3200,
         p95: 8500,
-        p99: 15000,
+        p99: 14000,
         unit: 'ms',
       },
       errorRate: {
-        total: 15.5,
-        http5xx: 12.0,
-        http4xx: 3.5,
-        dropped: 0,
+        total: 22.5,
+        http5xx: 22.0,
+        http4xx: 0.5,
+        dropped: 5,
         unit: '%',
       },
       saturation: {
-        cpu: 65,
+        cpu: 92,
         memory: 70,
-        connectionPool: 90,
-        diskIO: 40,
-        network: 85,
+        connectionPool: 97,
+        diskIO: 85,
+        network: 60,
         unit: '%',
       },
       traffic: {
-        qps: 800,
-        rps: 750,
+        qps: 4500,
+        rps: 3800,
         unit: 'req/s',
       },
       serviceMetrics: {
-        'payment-gateway': {
-          latencyP99: 15000,
-          errorRate: 12.0,
-          cpuPercent: 55,
-          memoryPercent: 60,
-          replicaCount: 6,
-        },
-        'pay-worker': {
-          latencyP99: 0,
-          errorRate: 0,
-          cpuPercent: 92,
-          memoryPercent: 88,
+        'catalog-svc': {
+          latencyP99: 14000,
+          errorRate: 22.5,
+          cpuPercent: 75,
+          memoryPercent: 50,
           replicaCount: 8,
         },
-        'kafka-cluster': {
-          latencyP99: 500,
-          errorRate: 0,
-          cpuPercent: 45,
-          memoryPercent: 55,
-          replicaCount: 3,
+        'redis-catalog': {
+          latencyP99: 50,
+          errorRate: 5.0,
+          cpuPercent: 88,
+          memoryPercent: 88,
+          replicaCount: 1,
         },
         'postgres-primary': {
-          latencyP99: 15,
-          errorRate: 0,
-          cpuPercent: 22,
-          memoryPercent: 40,
+          latencyP99: 8500,
+          errorRate: 15.0,
+          cpuPercent: 92,
+          memoryPercent: 70,
           replicaCount: 1,
         },
       },
     },
     groundTruth: {
       rootCause:
-        'pay-worker-03 experienced a 340s Full GC pause exceeding max.poll.interval.ms (300s), triggering a consumer rebalance storm.',
+        'A flash sale caused the "product:flash-sale-42" cache key in redis-catalog to expire while under heavy load. Thousands of concurrent requests missed the cache simultaneously and struck PostgreSQL directly, exhausting connections and saturating CPU.',
       contributingFactors: [
-        'max.poll.interval.ms too low for 4G heap GC pauses',
-        'No consumer lag or GC pause alerting',
+        'No cache key staggering or probabilistic early recomputation',
+        'Single Redis replica with no read replicas for hot keys',
+        'Catalog service lacks circuit breaker for database fallback',
+        'PostgreSQL connection pool shared with other services',
       ],
       timeline: [
-        { time: -180, event: 'Full GC pause starts on pay-worker-03' },
-        { time: 0, event: 'PagerDuty alert: PaymentConsumerLagCritical' },
+        { time: -600, event: 'Flash sale begins; traffic increases 5x' },
+        { time: -120, event: 'Cache key product:flash-sale-42 expires (TTL reached)' },
+        { time: -60, event: 'Cache stampede begins; PostgreSQL connections spike' },
+        { time: 0, event: 'PagerDuty alert fires: PostgresCpuHigh' },
+        { time: 120, event: 'Candidate begins investigation (simulation start)' },
       ],
-      evidence: ['kubectl logs pay-worker-03 shows Full GC pause'],
+      evidence: [
+        'Redis keyspace hits dropped from 94% to 40%',
+        'PostgreSQL pg_stat_activity shows 185 active queries on catalog table',
+        'Redis memory usage at 88% with 450 connected clients',
+        'Catalog service CPU high but not saturated - bottleneck is database',
+      ],
     },
     telemetryCurves: {
       latency: {
-        baseP50: 85,
-        baseP95: 180,
-        baseP99: 350,
-        failureFunction: (t: number) => (t < -120 ? 0 : 12000),
-        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -11500),
+        baseP50: 40,
+        baseP95: 90,
+        baseP99: 150,
+        failureFunction: (t: number) => {
+          if (t < -120) return 0;
+          const stampede = Math.min(1, (t + 120) / 60);
+          return 14000 * stampede;
+        },
+        recoveryFunction: (t: number, mitigationTime: number) => {
+          const elapsed = t - mitigationTime;
+          if (elapsed < 0) return 0;
+          return -13850 * (1 - Math.exp(-elapsed / 20));
+        },
       },
       errorRate: {
-        base: 0.05,
-        failureFunction: (t: number) => (t < -90 ? 0 : 65),
-        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -64.9),
+        base: 0.2,
+        failureFunction: (t: number) => {
+          if (t < -60) return 0;
+          return 22 * Math.min(1, (t + 60) / 60);
+        },
+        recoveryFunction: (t: number, mitigationTime: number) => {
+          const elapsed = t - mitigationTime;
+          if (elapsed < 0) return 0;
+          return -22 * (1 - Math.exp(-elapsed / 15));
+        },
       },
       saturation: {
         connectionPool: {
-          base: 25,
-          failureFunction: (t: number) => (t < -90 ? 0 : 10),
-          recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -10),
+          base: 30,
+          failureFunction: (t: number) => {
+            if (t < -60) return 0;
+            return Math.min(67, (t + 60) / 3);
+          },
+          recoveryFunction: (t: number, mitigationTime: number) => {
+            const elapsed = t - mitigationTime;
+            if (elapsed < 0) return 0;
+            return -67 * (1 - Math.exp(-elapsed / 25));
+          },
         },
       },
       traffic: {
-        baseQps: 3000,
-        failureFunction: (t: number) => (t < -90 ? 0 : -2700),
-        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : 2700),
+        baseQps: 900,
+        failureFunction: (t: number) => {
+          if (t < -600) return 0;
+          return 3600 * Math.min(1, (t + 600) / 300);
+        },
+        recoveryFunction: (t: number, mitigationTime: number) => {
+          const elapsed = t - mitigationTime;
+          if (elapsed < 0) return 0;
+          return -3600 * (1 - Math.exp(-elapsed / 30));
+        },
       },
     },
     logPatterns: {
-      'pay-worker': [
-        { level: 'WARN', pattern: 'Revoking previously assigned partitions', frequency: 30 },
+      'catalog-svc': [
+        { level: 'INFO', pattern: 'catalog request received', frequency: 500 },
+        { level: 'WARN', pattern: 'cache miss for product:flash-sale-42', frequency: 2000 },
+        { level: 'ERROR', pattern: 'database connection timeout', frequency: 500 },
+        { level: 'ERROR', pattern: '503 Service Unavailable', frequency: 300 },
+      ],
+      'redis-catalog': [
+        { level: 'INFO', pattern: 'key expired: product:flash-sale-42', frequency: 1 },
+        { level: 'WARN', pattern: 'memory usage high', frequency: 50 },
+        { level: 'ERROR', pattern: 'OOM command not allowed when memory used', frequency: 10 },
+      ],
+      'postgres-primary': [
+        { level: 'INFO', pattern: 'new connection established', frequency: 195 },
+        { level: 'WARN', pattern: 'long running query >5s', frequency: 185 },
+        { level: 'ERROR', pattern: 'sorry, too many clients already', frequency: 400 },
       ],
     },
     alerts: [
       {
-        id: 'alert-consumer-lag',
-        name: 'PaymentConsumerLagCritical',
+        id: 'alert-postgres-cpu',
+        name: 'PostgresCpuHigh',
         severity: 'CRITICAL',
-        service: 'pay-worker',
-        message: 'Consumer group payment-processor lag > 100,000 messages',
+        service: 'postgres-primary',
+        message: 'PostgreSQL CPU usage exceeds 90%',
         firedAt: 0,
         acknowledged: false,
-        runbookUrl: 'https://runbooks.internal/kafka-consumer-lag',
+        runbookUrl: 'https://runbooks.example.com/postgres-cpu-high',
       },
-    ],
-  },
-  {
-    id: 'scenario-cache-stampede',
-    name: 'Product Catalog: Redis Cache Stampede',
-    description:
-      'TTL expiration on hot key category:electronics triggered a thundering herd against PostgreSQL.',
-    tags: ['redis', 'cache-stampede'],
-    severity: 'SEV-1',
-    initialTimeOffsetSeconds: 120,
-    services: [
       {
-        id: 'redis-catalog',
-        name: 'Redis Catalog Cache',
-        type: 'cache',
-        namespace: 'prod',
-        replicas: 1,
-        healthyReplicas: 1,
-        cpuLimit: '4000m',
-        memoryLimit: '16Gi',
-        dependencies: [],
-        labels: { app: 'redis', role: 'master' },
-      },
-    ],
-    initialTelemetry: {
-      timestamp: 120,
-      latency: { p50: 1800, p95: 3500, p99: 4200, unit: 'ms' },
-      errorRate: { total: 18.5, http5xx: 18.5, http4xx: 0.3, dropped: 0, unit: '%' },
-      saturation: { cpu: 95, memory: 78, connectionPool: 97, diskIO: 100, network: 65, unit: '%' },
-      traffic: { qps: 8500, rps: 6900, unit: 'req/s' },
-      serviceMetrics: {
-        'redis-catalog': { latencyP99: 150, errorRate: 0, cpuPercent: 100, memoryPercent: 78, replicaCount: 1 },
-      },
-    },
-    groundTruth: {
-      rootCause: 'category:electronics TTL expired without mutex locking or stale-while-revalidate.',
-      contributingFactors: ['Flash sale traffic 3.4x baseline'],
-      timeline: [{ time: -120, event: 'category:electronics TTL expired' }],
-      evidence: ['Redis keyspace hit rate dropped to 12%'],
-    },
-    telemetryCurves: {
-      latency: {
-        baseP50: 45,
-        baseP95: 85,
-        baseP99: 120,
-        failureFunction: (t: number) => (t < -120 ? 0 : 4100),
-        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -4000),
-      },
-      errorRate: {
-        base: 0.1,
-        failureFunction: (t: number) => (t < -90 ? 0 : 18.5),
-        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -18.4),
-      },
-      saturation: {
-        connectionPool: {
-          base: 40,
-          failureFunction: (t: number) => (t < -90 ? 0 : 57),
-          recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -57),
-        },
-      },
-      traffic: {
-        baseQps: 2500,
-        failureFunction: (t: number) => (t < -300 ? 0 : 6000),
-        recoveryFunction: (t: number, mitigationTime: number) => (t < mitigationTime ? 0 : -6000),
-      },
-    },
-    logPatterns: {
-      'redis-catalog': [
-        { level: 'INFO', pattern: 'DEL category:electronics', frequency: 1 },
-      ],
-    },
-    alerts: [
-      {
-        id: 'alert-redis-cpu',
-        name: 'RedisCPUHigh',
-        severity: 'CRITICAL',
+        id: 'alert-redis-memory',
+        name: 'RedisMemoryHigh',
+        severity: 'WARNING',
         service: 'redis-catalog',
-        message: 'Redis CPU utilization > 90%',
-        firedAt: 30,
+        message: 'Redis memory usage exceeds 85%',
+        firedAt: -60,
         acknowledged: false,
-        runbookUrl: 'https://runbooks.internal/redis-cpu-high',
+        runbookUrl: 'https://runbooks.example.com/redis-memory-high',
       },
     ],
   },
-] as const;
-
-export const SCENARIO_CATALOG = SCENARIOS;
-export function getScenarioById(id: string): Scenario | undefined {
-  return SCENARIOS.find((s) => s.id === id);
-}
+];
