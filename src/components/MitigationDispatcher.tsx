@@ -1,8 +1,46 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { useSimulation } from '../hooks/useSimulation';
-import { MITIGATION_ACTIONS, MitigationAction } from '../data/scenarioCatalog';
-import { MitigationStatus, AuditEvent } from '../types/incident';
-import { Badge } from './common/Badge';
+import { MitigationStatus } from '../types/incident';
+
+interface MitigationAction {
+  id: string;
+  name: string;
+  description: string;
+  scenarioId: string;
+}
+
+const MITIGATION_ACTIONS: MitigationAction[] = [
+  {
+    id: 'rollback-analytics',
+    name: 'Rollback Analytics Sync',
+    description: 'Rollback analytics-sync deployment from v2.4.1 to v2.4.0.',
+    scenarioId: 'scenario-db-pool-exhaustion',
+  },
+  {
+    id: 'scaleup-checkout',
+    name: 'Scale Up Checkout Service',
+    description: 'Scale checkout-svc from 10 to 30 replicas.',
+    scenarioId: 'scenario-db-pool-exhaustion',
+  },
+  {
+    id: 'restart-db',
+    name: 'Restart Primary Database',
+    description: 'Hard restart of primary PostgreSQL node.',
+    scenarioId: 'scenario-db-pool-exhaustion',
+  },
+  {
+    id: 'kill-idle-conns',
+    name: 'Kill Idle Connections',
+    description: 'Terminate idle-in-transaction connections older than 30s.',
+    scenarioId: 'scenario-db-pool-exhaustion',
+  },
+  {
+    id: 'enable-rate-limiting',
+    name: 'Enable Rate Limiting',
+    description: 'Enable 30% traffic shedding at ingress.',
+    scenarioId: 'scenario-db-pool-exhaustion',
+  },
+];
 
 interface MitigationHistoryEntry {
   id: string;
@@ -50,8 +88,30 @@ const MITIGATION_DETAILS: Record<string, {
   },
 };
 
+function Badge({
+  variant,
+  children,
+}: {
+  variant: 'neutral' | 'success' | 'warning' | 'danger' | 'critical';
+  children: React.ReactNode;
+}) {
+  const base = 'inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium border';
+  const variants: Record<string, string> = {
+    neutral: 'bg-gray-700 text-gray-300 border-gray-600',
+    success: 'bg-green-900/20 text-green-400 border-green-700/50',
+    warning: 'bg-amber-900/20 text-amber-400 border-amber-700/50',
+    danger: 'bg-red-900/20 text-red-400 border-red-700/50',
+    critical: 'bg-red-900 text-red-200 border-red-500',
+  };
+  return (
+    <span className={`${base} ${variants[variant] ?? variants.neutral}`}>
+      {children}
+    </span>
+  );
+}
+
 export function MitigationDispatcher(): JSX.Element {
-  const { state, dispatch, applyMitigation, recordAuditEvent } = useSimulation();
+  const { state, applyMitigation, recordAuditEvent } = useSimulation();
   const [selectedMitigation, setSelectedMitigation] = useState<MitigationAction | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [executingId, setExecutingId] = useState<string | null>(null);
@@ -71,13 +131,13 @@ export function MitigationDispatcher(): JSX.Element {
 
     const entryId = `mit-${Date.now()}`;
     const virtualTime = state.virtualTime;
-    
+
     setExecutingId(selectedMitigation.id);
     setHistory(prev => [...prev, {
       id: entryId,
       mitigationId: selectedMitigation.id,
       timestamp: Date.now(),
-      status: 'In Progress',
+      status: 'in_progress',
       virtualTime,
     }]);
 
@@ -90,27 +150,27 @@ export function MitigationDispatcher(): JSX.Element {
 
     try {
       await applyMitigation(selectedMitigation.id);
-      
-      setHistory(prev => prev.map(h => 
-        h.id === entryId ? { ...h, status: 'Success' } : h
+
+      setHistory(prev => prev.map(h =>
+        h.id === entryId ? { ...h, status: 'success' } : h
       ));
-      
+
       recordAuditEvent({
         type: 'mitigation_completed',
         timestamp: state.virtualTimeMs,
         virtualTime: state.virtualTime,
-        payload: { mitigationId: selectedMitigation.id, status: 'Success' },
+        payload: { mitigationId: selectedMitigation.id, status: 'success' },
       });
     } catch (error) {
-      setHistory(prev => prev.map(h => 
-        h.id === entryId ? { ...h, status: 'Failed' } : h
+      setHistory(prev => prev.map(h =>
+        h.id === entryId ? { ...h, status: 'failed' } : h
       ));
-      
+
       recordAuditEvent({
         type: 'mitigation_completed',
         timestamp: state.virtualTimeMs,
         virtualTime: state.virtualTime,
-        payload: { mitigationId: selectedMitigation.id, status: 'Failed', error: String(error) },
+        payload: { mitigationId: selectedMitigation.id, status: 'failed', error: String(error) },
       });
     } finally {
       setExecutingId(null);
@@ -126,10 +186,10 @@ export function MitigationDispatcher(): JSX.Element {
 
   const getStatusBadge = (status: MitigationStatus) => {
     switch (status) {
-      case 'In Progress': return <Badge variant="warning">In Progress</Badge>;
-      case 'Success': return <Badge variant="success">Success</Badge>;
-      case 'Failed': return <Badge variant="danger">Failed</Badge>;
-      case 'Worsened': return <Badge variant="danger">Worsened</Badge>;
+      case 'in_progress': return <Badge variant="warning">In Progress</Badge>;
+      case 'success': return <Badge variant="success">Success</Badge>;
+      case 'failed': return <Badge variant="danger">Failed</Badge>;
+      case 'worsened': return <Badge variant="danger">Worsened</Badge>;
       default: return <Badge variant="neutral">Pending</Badge>;
     }
   };
@@ -169,11 +229,11 @@ export function MitigationDispatcher(): JSX.Element {
           const details = MITIGATION_DETAILS[mitigation.id];
           const isExecuting = executingId === mitigation.id;
           const historyEntry = history.find(h => h.mitigationId === mitigation.id);
-          const status = historyEntry?.status || 'Pending';
-          
+          const status = historyEntry?.status || 'available';
+
           return (
-            <div 
-              key={mitigation.id} 
+            <div
+              key={mitigation.id}
               className="bg-gray-800/50 border border-gray-700 rounded-lg p-4 hover:border-gray-600 transition-colors"
               data-testid={`mitigation-action-${mitigation.id.replace(/_/g, '-')}`}
             >
@@ -209,10 +269,10 @@ export function MitigationDispatcher(): JSX.Element {
                 </div>
                 <button
                   onClick={() => handleMitigationClick(mitigation)}
-                  disabled={isExecuting || status === 'Success' || status === 'In Progress'}
+                  disabled={isExecuting || status === 'success' || status === 'in_progress'}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
                 >
-                  {isExecuting ? 'Executing...' : status === 'Success' ? 'Applied' : 'Execute'}
+                  {isExecuting ? 'Executing...' : status === 'success' ? 'Applied' : 'Execute'}
                 </button>
               </div>
             </div>
@@ -222,76 +282,52 @@ export function MitigationDispatcher(): JSX.Element {
 
       <div className="border-t border-gray-700 pt-4">
         <h3 className="font-medium text-gray-100 mb-3">Mitigation History Timeline</h3>
-        <div 
-          className="space-y-2 max-h-64 overflow-y-auto" 
+        <div
+          className="space-y-2 max-h-64 overflow-y-auto"
           data-testid="mitigation-history-timeline"
         >
           {history.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-4">No mitigations executed yet</p>
+            <p className="text-sm text-gray-500 text-center">No mitigation history yet.</p>
           ) : (
-            history.slice().reverse().map(entry => (
-              <div key={entry.id} className="flex items-center gap-3 p-3 bg-gray-800/50 rounded-lg border border-gray-700">
-                <div className="flex-shrink-0 w-10 text-right text-xs text-gray-500 font-mono">
-                  {entry.virtualTime}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-100 truncate">
-                    {availableMitigations.find(m => m.id === entry.mitigationId)?.name || entry.mitigationId}
-                  </p>
-                </div>
-                <div className="flex-shrink-0">
+            history.map(entry => {
+              const mitigation = MITIGATION_ACTIONS.find(m => m.id === entry.mitigationId);
+              return (
+                <div
+                  key={entry.id}
+                  className="flex items-center gap-3 text-sm p-2 bg-gray-800/30 rounded border border-gray-700/50"
+                >
+                  <span className="text-gray-400">{entry.virtualTime}</span>
                   {getStatusBadge(entry.status)}
+                  <span className="flex-1 text-gray-300">{mitigation?.name || entry.mitigationId}</span>
+                  <span className="text-gray-500">{new Date(entry.timestamp).toLocaleTimeString()}</span>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
 
       {modalOpen && selectedMitigation && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
-          data-testid="mitigation-confirm-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-title"
-        >
-          <div className="bg-gray-800 border border-gray-700 rounded-lg p-6 w-full max-w-md mx-4">
-            <h3 id="modal-title" className="text-lg font-semibold text-gray-100 mb-2">
-              Confirm Mitigation: {selectedMitigation.name}
-            </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" data-testid="mitigation-confirm-modal">
+          <div className="bg-gray-800 border border-gray-600 rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-lg font-semibold text-gray-100 mb-2">Confirm Mitigation</h3>
             <p className="text-sm text-gray-300 mb-4">
-              {MITIGATION_DETAILS[selectedMitigation.id]?.description || selectedMitigation.description}
+              Are you sure you want to execute <strong className="text-gray-100">{selectedMitigation.name}</strong>?
             </p>
-            <div className="space-y-2 text-xs mb-4">
-              <div className="flex justify-between">
-                <span className="text-gray-400">Execution Latency:</span>
-                <span className="text-gray-100">{MITIGATION_DETAILS[selectedMitigation.id]?.executionLatency || 'Unknown'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-400">Blast Radius:</span>
-                {getBlastRadiusBadge(MITIGATION_DETAILS[selectedMitigation.id]?.blastRadius || 'Unknown')}
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-400">Risk Level:</span>
-                {getRiskBadge(MITIGATION_DETAILS[selectedMitigation.id]?.riskLevel || 'Unknown')}
-              </div>
-            </div>
-            <div className="flex justify-end gap-3">
+            <p className="text-xs text-gray-400 mb-4">{selectedMitigation.description}</p>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={handleCancel}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
-                data-testid="mitigation-modal-cancel-btn"
+                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm font-medium transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleConfirm}
-                disabled={executingId !== null}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-gray-700 text-white text-sm font-medium rounded-lg transition-colors"
-                data-testid="mitigation-modal-confirm-btn"
+                disabled={executingId === selectedMitigation.id}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
               >
-                Confirm & Execute
+                {executingId === selectedMitigation.id ? 'Executing...' : 'Confirm'}
               </button>
             </div>
           </div>
@@ -300,5 +336,3 @@ export function MitigationDispatcher(): JSX.Element {
     </div>
   );
 }
-
-export default MitigationDispatcher;

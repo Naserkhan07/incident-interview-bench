@@ -235,9 +235,9 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             id="rca-impact-textarea"
             value={draft.impact}
             onChange={(e) => handleChange('impact', e.target.value)}
-            placeholder="Document affected services, estimated customer impact, revenue loss, SLA breaches, and any downstream dependencies."
+            placeholder="Describe the customer-facing impact, affected services, error rates, duration, and any SLA/SLO implications."
             rows={4}
-            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[80px] ${
+            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[100px] ${
               getFieldError('impact') ? 'border-red-500' : 'border-slate-700'
             }`}
           />
@@ -245,22 +245,22 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             <p className="text-xs text-red-400">{getFieldError('impact')}</p>
           )}
           <p className="text-xs text-slate-500">
-            Example: "Checkout service 503 rate peaked at 38.2% for 22 minutes. Estimated 12,400 failed transactions. Payment gateway cascade failures affected 3 downstream partners..."
+            Example: "Checkout unavailable for 12 minutes. ~4.2k failed transactions, 18% error rate on checkout-svc, P99 latency degraded to 12s. No data loss; payment webhooks were retried successfully after recovery."
           </p>
         </section>
 
         <section className="space-y-2">
           <label htmlFor="rca-action-items-textarea" className="block text-sm font-medium text-slate-300">
-            Action Items & Prevention
+            Action Items & Next Steps
           </label>
           <textarea
             data-testid="rca-action-items-textarea"
             id="rca-action-items-textarea"
             value={draft.actionItems}
             onChange={(e) => handleChange('actionItems', e.target.value)}
-            placeholder="Short-term fixes, long-term preventive measures, monitoring improvements, and process changes. Use checkbox format for tracking."
-            rows={6}
-            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[120px] font-mono text-sm ${
+            placeholder="List corrective and preventive actions with owners and due dates (e.g., add connection pool alerts, fix goroutine leak, run load test)."
+            rows={4}
+            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[100px] ${
               getFieldError('actionItems') ? 'border-red-500' : 'border-slate-700'
             }`}
           />
@@ -268,63 +268,19 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
             <p className="text-xs text-red-400">{getFieldError('actionItems')}</p>
           )}
           <p className="text-xs text-slate-500">
-            Example: "- [ ] Add connection pool leak detection alert (P99 connections &gt; 180)\n- [ ] Implement goroutine leak detection in CI for analytics-sync\n- [ ] Add stale-while-revalidate circuit breaker at API gateway\n- [ ] Run chaos experiment: connection pool exhaustion scenario quarterly"
+            Example: "1) Fix unclosed DB handles in analytics-sync v2.4.2 (eng-team, due T+1d). 2) Add pool exhaustion alert at 85% utilization (sre-team, due T+2d). 3) Chaos test connection failure scenarios (Q4)."
           </p>
         </section>
 
         {isInterviewerView && (
-          <section className="space-y-2 pt-4 border-t border-slate-800">
-            <label className="block text-sm font-medium text-slate-300">
-              Interviewer Private Notes (Not visible to candidate)
-            </label>
-            <textarea
-              value={state.interviewerNotes || ''}
-              onChange={(e) => dispatch({ type: 'SET_INTERVIEWER_NOTES', payload: e.target.value })}
-              placeholder="Private assessment notes, rubric scoring rationale, follow-up questions..."
-              rows={4}
-              className="w-full px-3 py-2 bg-slate-900/50 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[80px]"
-            />
+          <section className="space-y-2 border-t border-slate-800 pt-4">
+            <h3 className="text-sm font-semibold text-slate-300">Interviewer Notes</h3>
+            <p className="text-xs text-slate-500">
+              Read-only view for interviewer evaluation. Candidate draft state is synchronized from the simulation.
+            </p>
           </section>
         )}
-
-        {!hasAnyContent && (
-          <div className="text-center py-12 text-slate-500">
-            <svg className="mx-auto mb-3 w-12 h-12 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <p className="text-lg font-medium">Start documenting your investigation</p>
-            <p className="mt-1">Record hypotheses, evidence, and findings as you triage the incident. Your draft auto-saves to the audit trail.</p>
-            <div className="mt-4 text-xs text-slate-600 space-y-1">
-              <p>Shortcuts: <kbd className="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700">Ctrl+S</kbd> to save</p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="p-4 border-t border-slate-800 bg-slate-950/50">
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              Incident Time: {formatVirtualTime(virtualTime)}
-            </span>
-            <span className="flex items-center gap-1">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              Scenario: {scenario?.name || 'Unknown'}
-            </span>
-          </div>
-          <span className={`flex items-center gap-1.5 ${draft.isDirty ? 'text-amber-400' : 'text-emerald-400'}`}>
-            <span className={`w-2 h-2 rounded-full ${draft.isDirty ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'}`} />
-            {draft.isDirty ? 'Unsaved changes' : 'All changes saved'}
-          </span>
-        </div>
       </div>
     </div>
   );
 };
-
-export default RcaScratchpad;

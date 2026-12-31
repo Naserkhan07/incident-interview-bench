@@ -132,7 +132,7 @@ export default function InterviewerRubric({
                 <div className="border-t border-slate-800 p-4 space-y-4 bg-slate-950/50">
                   <div className="grid grid-cols-3 gap-2">
                     {[1, 2, 3].map((level) => {
-                      const info = LEVEL_LABELS[level];
+                      const info = LEVEL_LABELS[level as RubricLevel];
                       const isSelected = currentScore === level;
                       return (
                         <button
@@ -141,7 +141,7 @@ export default function InterviewerRubric({
                           data-testid={`rubric-score-${item.id}`}
                           className={`relative px-3 py-3 rounded-lg text-center transition-all ${
                             isSelected
-                              ? `${info.color} text-slate-900 shadow-lg shadow-${info.color.replace('bg-', '')}/30 ring-2 ring-offset-2 ring-offset-slate-950 ring-${info.color.replace('bg-', '')}`
+                              ? `${info.color} text-slate-900 shadow-lg ring-2 ring-offset-2 ring-offset-slate-950`
                               : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
                           }`}
                         >
@@ -150,7 +150,7 @@ export default function InterviewerRubric({
                           <div className="text-[10px] text-slate-500 mt-1 line-clamp-2">{info.description}</div>
                           {isSelected && (
                             <div className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-slate-900 flex items-center justify-center">
-                              <svg className="w-3 h-3 text-slate-900" fill="currentColor" viewBox="0 0 20 20">
+                              <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
                                 <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
                               </svg>
                             </div>
@@ -213,59 +213,16 @@ export default function InterviewerRubric({
           </h3>
           <span className="text-slate-500 text-xs font-mono">{auditTrail.length} events</span>
         </div>
-        <div
-          data-testid="audit-trail-event-feed"
-          className="h-64 overflow-y-auto p-4 space-y-2 max-h-64"
-        >
+        <div className="max-h-48 overflow-y-auto p-3 space-y-2">
           {auditTrail.length === 0 ? (
-            <div className="text-center text-slate-500 py-8 text-sm">
-              No candidate actions recorded yet.
-            </div>
+            <p className="text-slate-600 text-sm text-center py-4">No candidate actions recorded yet.</p>
           ) : (
-            auditTrail
-              .slice()
-              .reverse()
-              .map((event, idx) => (
-                <div
-                  key={`${event.timestamp}-${event.type}-${idx}`}
-                  className="flex gap-3 px-2 py-2 bg-slate-950/50 rounded border border-slate-800 hover:border-slate-700 transition-colors"
-                >
-                  <div className="flex-shrink-0 w-20 text-right text-slate-500 font-mono text-xs select-none">
-                    {event.timestamp}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-medium ${
-                        event.type === 'command' ? 'bg-blue-900/50 text-blue-300' :
-                        event.type === 'mitigation' ? 'bg-emerald-900/50 text-emerald-300' :
-                        event.type === 'tab_switch' ? 'bg-amber-900/50 text-amber-300' :
-                        event.type === 'rca_edit' ? 'bg-purple-900/50 text-purple-300' :
-                        'bg-slate-700 text-slate-300'
-                      }`}>
-                        {event.type.toUpperCase()}
-                      </span>
-                      {event.severity && (
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                          event.severity === 'critical' ? 'bg-red-900/50 text-red-300' :
-                          event.severity === 'warning' ? 'bg-amber-900/50 text-amber-300' :
-                          'bg-slate-700 text-slate-300'
-                        }`}>
-                          {event.severity.toUpperCase()}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-slate-200 text-sm mt-1 font-mono truncate">{event.detail}</p>
-                    {event.metadata && Object.keys(event.metadata).length > 0 && (
-                      <details className="mt-1">
-                        <summary className="text-slate-500 text-xs cursor-pointer hover:text-slate-300">Metadata</summary>
-                        <pre className="mt-1 text-[10px] text-slate-400 bg-slate-900 p-2 rounded overflow-auto max-h-20">
-                          {JSON.stringify(event.metadata, null, 2)}
-                        </pre>
-                      </details>
-                    )}
-                  </div>
-                </div>
-              ))
+            auditTrail.map((event) => (
+              <div key={event.id} className="flex items-start gap-2 text-xs font-mono">
+                <span className="text-slate-500 shrink-0">T+{event.timestamp}s</span>
+                <span className="text-slate-300">{event.description ?? event.type}</span>
+              </div>
+            ))
           )}
         </div>
       </div>

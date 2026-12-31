@@ -1,11 +1,20 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { TerminalView } from './workspace/TerminalView';
-import { LogStreamView } from './workspace/LogStreamView';
-import { MitigationDispatcher } from './workspace/MitigationDispatcher';
-import { PostMortemScratchpad } from './workspace/PostMortemScratchpad';
-import { InterviewerRubric } from './workspace/InterviewerRubric';
-import { WorkspaceTab, RoleMode, IncidentState, MitigationAction, AuditEvent, LogEntry, TerminalLine } from '../types/incident';
-import { Badge } from './common/Badge';
+import React, { useState, useRef, useCallback } from 'react';
+import { TerminalView } from './TerminalView';
+import { LogStreamView } from './LogStreamView';
+import { MitigationDispatcher } from './MitigationDispatcher';
+import RcaScratchpad from './RcaScratchpad';
+import InterviewerRubric from './InterviewerRubric';
+import { Badge } from './Badge';
+import {
+  WorkspaceTab,
+  RoleMode,
+  IncidentState,
+  MitigationAction,
+  AuditEvent,
+  LogEntry,
+  TerminalLine,
+  RCADraft,
+} from '../types/incident';
 
 interface WorkspaceProps {
   state: IncidentState;
@@ -19,7 +28,7 @@ interface WorkspaceProps {
   onMitigationSelect: (action: MitigationAction) => void;
   onMitigationConfirm: (actionId: string, params?: Record<string, unknown>) => void;
   onMitigationCancel: () => void;
-  onRcaSave: (draft: Partial<import('../types/incident').RCADraft>) => void;
+  onRcaSave: (draft: Partial<RCADraft>) => void;
   onRubricScore: (itemId: string, score: number) => void;
   onInterviewerNotes: (notes: string) => void;
   activeMitigationModal: { action: MitigationAction | null; isOpen: boolean };
@@ -33,7 +42,7 @@ interface WorkspaceProps {
   logLevelFilters: string[];
   logAutoScroll: boolean;
   filteredLogs: LogEntry[];
-  rcaDraft: import('../types/incident').RCADraft;
+  rcaDraft: RCADraft;
   rubricScores: Record<string, number>;
   interviewerNotes: string;
   auditTrail: AuditEvent[];
@@ -43,7 +52,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({
   state,
   roleMode,
   onTabChange,
-  onCommandExecute,
   onLogSearch,
   onLogServiceFilter,
   onLogLevelFilter,
@@ -125,7 +133,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({
             autoScrollTestId="log-autoscroll-toggle-btn"
             containerTestId="log-stream-container"
             rowTestIdPrefix="log-entry-row"
-            availableServices={state.scenario.services.map(s => s.id)}
+            availableServices={state.scenario.services.map((s) => s.id)}
           />
         );
       case 'mitigations':
@@ -154,7 +162,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({
         );
       case 'rca':
         return (
-          <PostMortemScratchpad
+          <RcaScratchpad
             draft={rcaDraft}
             onSave={onRcaSave}
             titleTestId="rca-incident-title-input"
@@ -222,12 +230,14 @@ export const Workspace: React.FC<WorkspaceProps> = ({
         {tabs.map((tab, index) => (
           <button
             key={tab.id}
-            ref={(el) => { tabRefs.current[index] = el!; }}
+            ref={(el) => {
+              tabRefs.current[index] = el!;
+            }}
             role="tab"
             aria-selected={activeTab === tab.id}
             aria-controls={`panel-${tab.id}`}
             id={`tab-${tab.id}`}
-            onClick={() => !tab.disabled && handleTabClick(tab.id)}
+            onClick={() => !tab.disabled && handleTabClick(tab)}
             disabled={tab.disabled}
             data-testid={tab.testId}
             className={`px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap flex items-center gap-1.5 ${
@@ -238,7 +248,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({
           >
             {tab.label}
             {tab.id === 'rubric' && roleMode === 'interviewer' && (
-              <Badge variant="interviewer" className="ml-1">INT</Badge>
+              <Badge variant="interviewer" className="ml-1">
+                INT
+              </Badge>
             )}
           </button>
         ))}
@@ -261,35 +273,17 @@ export const Workspace: React.FC<WorkspaceProps> = ({
               </div>
               <div className="text-sm text-gray-400">
                 <span className="text-white">Blast Radius:</span>{' '}
-                <Badge variant={activeMitigationModal.action.riskLevel === 'high' ? 'critical' : activeMitigationModal.action.riskLevel === 'medium' ? 'warning' : 'success'}>
+                <Badge
+                  variant={
+                    activeMitigationModal.action.riskLevel === 'high'
+                      ? 'critical'
+                      : activeMitigationModal.action.riskLevel === 'medium'
+                        ? 'warning'
+                        : 'success'
+                  }
+                >
                   {activeMitigationModal.action.riskLevel}
                 </Badge>
               </div>
               <div className="text-sm text-gray-400">
-                <span className="text-white">Rollback Possible:</span> {activeMitigationModal.action.rollbackPossible ? 'Yes' : 'No'}
-              </div>
-            </div>
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={onMitigationCancel}
-                data-testid="mitigation-modal-cancel-btn"
-                className="px-4 py-2 text-sm font-medium text-gray-300 bg-gray-800 border border-gray-700 rounded hover:bg-gray-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => onMitigationConfirm(activeMitigationModal.action!.id)}
-                data-testid="mitigation-modal-confirm-btn"
-                className="px-4 py-2 text-sm font-medium text-white bg-cyan-600 border border-cyan-500 rounded hover:bg-cyan-500 transition-colors"
-              >
-                Confirm & Execute
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-export default Workspace;
+                <span className="text-white">Rollback Possible:</span>{' '}
