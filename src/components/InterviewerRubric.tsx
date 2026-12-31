@@ -187,4 +187,34 @@ export default function InterviewerRubric({
               {isExpanded && (
                 <div className="border-t border-slate-800 p-4 space-y-4 bg-slate-950/50">
                   <div className="grid grid-cols-3 gap-2">
-                    {[1, 2, 3].map((level
+                    {[1, 2, 3].map((level) => (
+                      <button
+                        key={level}
+                        onClick={() => onScoreChange(item.id, level as RubricLevel)}
+                        className={`px-3 py-2 rounded text-sm font-medium transition-colors ${
+                          currentScore === level
+                            ? levelInfo.color.replace('bg-', 'text-') + ' bg-slate-700'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        L{level}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-4">
+                    <h4 className="text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2">Guidance</h4>
+                    <ul className="text-slate-400 text-sm space-y-1 list-disc list-inside">
+                      {item.guidance.map((g, i) => (
+                        <li key={i}>{g}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

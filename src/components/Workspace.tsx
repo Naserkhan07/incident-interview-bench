@@ -291,10 +291,6 @@ export const Workspace: React.FC<WorkspaceProps> = ({
       <div className="flex-1 overflow-hidden relative" role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
         {renderTabContent()}
       </div>
-
-      {activeMitigationModal.isOpen && activeMitigationModal.action && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-          data-testid="mitigation-confirm-modal"
-          role="dialog"
-          aria-modal="true
+    </div>
+  );
+};
