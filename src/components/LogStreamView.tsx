@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { LogEntry, Severity } from '../types/incident';
-import { getFilteredLogs } from '../engine/simulationEngine';
 
 export interface LogStreamViewProps {
   state: {
@@ -34,6 +33,61 @@ const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
   { value: 'ERROR', label: 'ERROR' },
   { value: 'FATAL', label: 'FATAL' },
 ];
+
+interface FilterOptions {
+  searchQuery: string;
+  service?: string;
+  levels?: Severity[];
+  useLiteralSearch?: boolean;
+}
+
+function getFilteredLogs(logs: LogEntry[], options: FilterOptions): LogEntry[] {
+  const { searchQuery, service, levels, useLiteralSearch = false } = options;
+
+  let regex: RegExp | null = null;
+  let literal = '';
+
+  if (searchQuery) {
+    if (useLiteralSearch) {
+      literal = searchQuery.toLowerCase();
+    } else {
+      regex = new RegExp(searchQuery, 'i');
+    }
+  }
+
+  return logs.filter(log => {
+    if (service && log.service !== service) return false;
+    if (levels && levels.length > 0 && !levels.includes(log.severity)) return false;
+    if (searchQuery) {
+      const message = log.message.toLowerCase();
+      if (regex) {
+        return regex.test(message);
+      }
+      return message.includes(literal);
+    }
+    return true;
+  });
+}
+
+const formatTimestamp = (ts: number | string) => {
+  const date = new Date(ts);
+  return date.toLocaleTimeString('en-US', {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    fractionalSecondDigits: 3
+  });
+};
+
+const getSeverityIcon = (severity: Severity) => {
+  switch (severity) {
+    case 'INFO': return 'ℹ';
+    case 'WARN': return '⚠';
+    case 'ERROR': return '✖';
+    case 'FATAL': return '☠';
+  }
+};
 
 export default function LogStreamView({
   state,
@@ -107,26 +161,6 @@ export default function LogStreamView({
       setSearchQuery('');
     }
   }, []);
-
-  const formatTimestamp = (ts: number | string) => {
-    const date = new Date(ts);
-    return date.toLocaleTimeString('en-US', {
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      fractionalSecondDigits: 3
-    });
-  };
-
-  const getSeverityIcon = (severity: Severity) => {
-    switch (severity) {
-      case 'INFO': return 'ℹ';
-      case 'WARN': return '⚠';
-      case 'ERROR': return '✖';
-      case 'FATAL': return '☠';
-    }
-  };
 
   return (
     <div className="flex flex-col h-full bg-gray-950 text-gray-100 font-mono text-xs" data-testid={dataTestid ?? 'log-stream-container'}>
@@ -231,7 +265,7 @@ export default function LogStreamView({
             <p>No logs match current filters</p>
           </div>
         ) : (
-          filteredLogs.map((log, index) => (
+          filteredLogs.map((log: LogEntry, index: number) => (
             <LogEntryRow
               key={`${log.timestamp}-${log.traceId}-${index}`}
               log={log}
@@ -278,23 +312,9 @@ function LogEntryRow({ log, index }: LogEntryRowProps): React.ReactElement {
       </div>
 
       <div className="flex-1 min-w-0">
-        <div className="flex items-start gap-2">
-          <span className={`${severityColor} whitespace-pre-wrap break-words text-sm leading-relaxed`}>
-            {log.message}
-          </span>
+        <div className="flex items-start">
+          <span className={`${severityColor} whitespace-pre-wrap`}>{log.message}</span>
         </div>
-        {log.traceId && (
-          <div className="mt-1 flex items-center gap-1 text-gray-500 text-[10px]">
-            <span>traceId:</span>
-            <span className="text-gray-400 truncate max-w-[200px]">{log.traceId}</span>
-          </div>
-        )}
-        {log.spanId && (
-          <div className="mt-1 flex items-center gap-1 text-gray-500 text-[10px]">
-            <span>spanId:</span>
-            <span className="text-gray-400 truncate max-w-[200px]">{log.spanId}</span>
-          </div>
-        )}
       </div>
     </div>
   );

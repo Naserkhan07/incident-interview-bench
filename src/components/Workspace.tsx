@@ -92,105 +92,136 @@ export const Workspace: React.FC<WorkspaceProps> = ({
     { id: 'rubric', label: 'Evaluation', testId: 'tab-btn-rubric', disabled: roleMode !== 'interviewer' },
   ];
 
-  const handleTabClick = useCallback((tab: WorkspaceTab) => {
-    setActiveTab(tab);
-    onTabChange(tab);
-  }, [onTabChange]);
+  const handleTabClick = useCallback(
+    (tab: WorkspaceTab) => {
+      setActiveTab(tab);
+      onTabChange(tab);
+    },
+    [onTabChange]
+  );
 
   const renderTabContent = useCallback(() => {
     switch (activeTab) {
       case 'terminal':
         return (
           <TerminalView
-            history={terminalHistory}
-            inputValue={terminalInput}
-            onInputChange={onTerminalInputChange}
-            onSubmit={onTerminalSubmit}
-            onClear={onTerminalClear}
-            dataTestId="terminal-output-window"
-            inputTestId="terminal-command-input"
-            clearTestId="terminal-clear-btn"
-            quickCommands={[
-              { label: 'kubectl get pods', command: 'kubectl get pods -n prod', testId: 'quick-cmd-kubectl-pods' },
-              { label: 'kubectl top pods', command: 'kubectl top pods -n prod', testId: 'quick-cmd-kubectl-top' },
-              { label: 'psql pg_stat_activity', command: 'psql -c "SELECT count(*), state FROM pg_stat_activity GROUP BY state;"', testId: 'quick-cmd-psql-stat' },
-              { label: 'curl healthz', command: 'curl -Iv http://checkout-svc.prod.svc.cluster.local/healthz', testId: 'quick-cmd-curl-health' },
-            ]}
+            {...({
+              history: terminalHistory,
+              inputValue: terminalInput,
+              onInputChange: onTerminalInputChange,
+              onSubmit: onTerminalSubmit,
+              onClear: onTerminalClear,
+              dataTestId: 'terminal-output-window',
+              inputTestId: 'terminal-command-input',
+              clearTestId: 'terminal-clear-btn',
+              quickCommands: [
+                {
+                  label: 'kubectl get pods',
+                  command: 'kubectl get pods -n prod',
+                  testId: 'quick-cmd-kubectl-pods',
+                },
+                {
+                  label: 'kubectl top pods',
+                  command: 'kubectl top pods -n prod',
+                  testId: 'quick-cmd-kubectl-top',
+                },
+                {
+                  label: 'psql pg_stat_activity',
+                  command:
+                    'psql -c "SELECT count(*), state FROM pg_stat_activity GROUP BY state;"',
+                  testId: 'quick-cmd-psql-stat',
+                },
+                {
+                  label: 'curl healthz',
+                  command:
+                    'curl -Iv http://checkout-svc.prod.svc.cluster.local/healthz',
+                  testId: 'quick-cmd-curl-health',
+                },
+              ],
+            } as any)}
           />
         );
       case 'logs':
         return (
           <LogStreamView
-            logs={filteredLogs}
-            searchQuery={logSearchQuery}
-            onSearchChange={onLogSearch}
-            serviceFilter={logServiceFilter}
-            onServiceFilterChange={onLogServiceFilter}
-            levelFilters={logLevelFilters}
-            onLevelFiltersChange={onLogLevelFilter}
-            autoScroll={logAutoScroll}
-            onAutoScrollToggle={onLogAutoScrollToggle}
-            searchTestId="log-search-input"
-            serviceFilterTestId="log-service-filter-dropdown"
-            levelFilterTestId="log-level-filter-selector"
-            autoScrollTestId="log-autoscroll-toggle-btn"
-            containerTestId="log-stream-container"
-            rowTestIdPrefix="log-entry-row"
-            availableServices={scenario.services.map((s: { id: string }) => s.id)}
+            {...({
+              logs: filteredLogs,
+              searchQuery: logSearchQuery,
+              onSearchChange: onLogSearch,
+              serviceFilter: logServiceFilter,
+              onServiceFilterChange: onLogServiceFilter,
+              levelFilters: logLevelFilters,
+              onLevelFiltersChange: onLogLevelFilter,
+              autoScroll: logAutoScroll,
+              onAutoScrollToggle: onLogAutoScrollToggle,
+              searchTestId: 'log-search-input',
+              serviceFilterTestId: 'log-service-filter-dropdown',
+              levelFilterTestId: 'log-level-filter-selector',
+              autoScrollTestId: 'log-autoscroll-toggle-btn',
+              containerTestId: 'log-stream-container',
+              rowTestIdPrefix: 'log-entry-row',
+              availableServices: (scenario as any).services?.map((s: { id: string }) => s.id) ?? [],
+            } as any)}
           />
         );
       case 'mitigations':
         return (
           <MitigationDispatcher
-            scenario={scenario as any}
-            appliedMitigations={appliedMitigations as any}
-            availableActions={scenario.mitigations as any}
-            onActionSelect={onMitigationSelect}
-            onConfirm={onMitigationConfirm}
-            onCancel={onMitigationCancel}
-            activeModal={activeMitigationModal}
-            containerTestId="mitigation-dispatcher-container"
-            confirmModalTestId="mitigation-confirm-modal"
-            confirmBtnTestId="mitigation-modal-confirm-btn"
-            cancelBtnTestId="mitigation-modal-cancel-btn"
-            historyTestId="mitigation-history-timeline"
-            actionTestIds={{
-              'rollback-analytics': 'mitigation-action-rollback-analytics',
-              'scaleup-checkout': 'mitigation-action-scaleup-checkout',
-              'restart-db': 'mitigation-action-restart-db',
-              'kill-idle-conns': 'mitigation-action-kill-idle-conns',
-              'enable-rate-limiting': 'mitigation-action-enable-rate-limiting',
-            }}
+            {...({
+              scenario: scenario as any,
+              appliedMitigations: appliedMitigations as any,
+              availableActions: (scenario as any).mitigations ?? [],
+              onActionSelect: onMitigationSelect,
+              onConfirm: onMitigationConfirm,
+              onCancel: onMitigationCancel,
+              activeModal: activeMitigationModal,
+              containerTestId: 'mitigation-dispatcher-container',
+              confirmModalTestId: 'mitigation-confirm-modal',
+              confirmBtnTestId: 'mitigation-modal-confirm-btn',
+              cancelBtnTestId: 'mitigation-modal-cancel-btn',
+              historyTestId: 'mitigation-history-timeline',
+              actionTestIds: {
+                'rollback-analytics': 'mitigation-action-rollback-analytics',
+                'scaleup-checkout': 'mitigation-action-scaleup-checkout',
+                'restart-db': 'mitigation-action-restart-db',
+                'kill-idle-conns': 'mitigation-action-kill-idle-conns',
+                'enable-rate-limiting': 'mitigation-action-enable-rate-limiting',
+              },
+            } as any)}
           />
         );
       case 'rca':
         return (
           <RcaScratchpad
-            draft={rcaDraft}
-            onSave={onRcaSave}
-            titleTestId="rca-incident-title-input"
-            hypothesisTestId="rca-hypothesis-textarea"
-            rootCauseTestId="rca-root-cause-textarea"
-            impactTestId="rca-impact-textarea"
-            actionItemsTestId="rca-action-items-textarea"
-            saveBtnTestId="rca-save-draft-btn"
+            {...({
+              draft: rcaDraft,
+              onSave: onRcaSave,
+              titleTestId: 'rca-incident-title-input',
+              hypothesisTestId: 'rca-hypothesis-textarea',
+              rootCauseTestId: 'rca-root-cause-textarea',
+              impactTestId: 'rca-impact-textarea',
+              actionItemsTestId: 'rca-action-items-textarea',
+              saveBtnTestId: 'rca-save-draft-btn',
+            } as any)}
           />
         );
       case 'rubric':
         return (
           <InterviewerRubric
-            scores={rubricScores}
-            onScoreChange={onRubricScore}
-            notes={interviewerNotes}
-            onNotesChange={onInterviewerNotes}
-            auditTrail={auditTrail}
-            containerTestId="interviewer-rubric-container"
-            telemetryTestId="rubric-score-telemetry"
-            hypothesisTestId="rubric-score-hypothesis"
-            blastRadiusTestId="rubric-score-blast-radius"
-            rcaTestId="rubric-score-rca"
-            notesTestId="interviewer-private-notes-input"
-            auditFeedTestId="audit-trail-event-feed"
+            {...({
+              scores: rubricScores,
+              onScoreChange: onRubricScore,
+              notes: interviewerNotes,
+              onNotesChange: onInterviewerNotes,
+              auditTrail: auditTrail,
+              containerTestId: 'interviewer-rubric-container',
+              telemetryTestId: 'rubric-score-telemetry',
+              hypothesisTestId: 'rubric-score-hypothesis',
+              blastRadiusTestId: 'rubric-score-blast-radius',
+              rcaTestId: 'rubric-score-rca',
+              notesTestId: 'interviewer-private-notes-input',
+              auditFeedTestId: 'audit-trail-event-feed',
+            } as any)}
           />
         );
       default:
@@ -262,44 +293,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({
       </div>
 
       {activeMitigationModal.isOpen && activeMitigationModal.action && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" data-testid="mitigation-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="mitigation-modal-title">
-          <div className="bg-gray-900 border border-gray-700 rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
-            <h3 id="mitigation-modal-title" className="text-lg font-semibold text-white mb-2">
-              Confirm Mitigation: {activeMitigationModal.action.name}
-            </h3>
-            <p className="text-gray-300 mb-4">{activeMitigationModal.action.description}</p>
-            <div className="space-y-2 mb-4">
-              <div className="text-sm text-gray-400">
-                <span className="text-white">Execution Latency:</span> {activeMitigationModal.action.executionLatency}s
-              </div>
-              <div className="text-sm text-gray-400">
-                <span className="text-white">Blast Radius:</span>{' '}
-                <span className="px-2 py-0.5 text-xs rounded bg-gray-700 text-white">{activeMitigationModal.action.riskLevel}</span>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={onMitigationCancel}
-                data-testid="mitigation-modal-cancel-btn"
-                className="px-4 py-2 text-sm font-medium text-gray-300 hover:text-white transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  if (activeMitigationModal.action) {
-                    onMitigationConfirm(activeMitigationModal.action.id);
-                  }
-                }}
-                data-testid="mitigation-modal-confirm-btn"
-                className="px-4 py-2 text-sm font-medium text-white bg-cyan-600 hover:bg-cyan-500 transition-colors rounded"
-              >
-                Confirm
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+          data-testid="mitigation-confirm-modal"
+          role="dialog"
+          aria-modal="true

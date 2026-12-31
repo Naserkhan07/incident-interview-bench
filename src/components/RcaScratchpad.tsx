@@ -1,14 +1,26 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSimulation } from '../hooks/useSimulation';
-import { RCADraft, AuditEvent } from '../types/incident';
+import { AuditEvent } from '../types/incident';
 
 interface RcaScratchpadProps {
   isInterviewerView?: boolean;
 }
 
+interface RCAFormState {
+  incidentTitle: string;
+  hypothesis: string;
+  rootCause: string;
+  impact: string;
+  actionItems: string;
+  lastSavedAt: number | null;
+  isDirty: boolean;
+}
+
+type RCAEditableField = keyof Omit<RCAFormState, 'lastSavedAt' | 'isDirty'>;
+
 export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView = false }) => {
-  const { state, dispatch, recordAuditEvent } = useSimulation();
-  const [draft, setDraft] = useState<RCADraft>({
+  const { state, recordAuditEvent } = useSimulation();
+  const [draft, setDraft] = useState<RCAFormState>({
     incidentTitle: '',
     hypothesis: '',
     rootCause: '',
@@ -25,9 +37,18 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
 
   useEffect(() => {
     if (scenario && state.rcaDraft) {
-      setDraft(state.rcaDraft);
-      if (state.rcaDraft.lastSavedAt) {
-        setLastSavedTime(formatVirtualTime(state.rcaDraft.lastSavedAt));
+      const rcaDraft = state.rcaDraft as unknown as RCAFormState;
+      setDraft({
+        incidentTitle: rcaDraft.incidentTitle ?? '',
+        hypothesis: rcaDraft.hypothesis ?? '',
+        rootCause: rcaDraft.rootCause ?? '',
+        impact: rcaDraft.impact ?? '',
+        actionItems: rcaDraft.actionItems ?? '',
+        lastSavedAt: rcaDraft.lastSavedAt ?? null,
+        isDirty: rcaDraft.isDirty ?? false,
+      });
+      if (rcaDraft.lastSavedAt) {
+        setLastSavedTime(formatVirtualTime(rcaDraft.lastSavedAt));
       }
     }
   }, [scenario, state.rcaDraft]);
@@ -38,7 +59,7 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
     return `T+${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const handleChange = useCallback((field: keyof RCADraft, value: string) => {
+  const handleChange = useCallback((field: RCAEditableField, value: string) => {
     setDraft(prev => ({
       ...prev,
       [field]: value,
@@ -50,17 +71,19 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
     setSaveStatus('saving');
     try {
       const savedAt = virtualTime;
-      const updatedDraft: RCADraft = {
+      const updatedDraft: RCAFormState = {
         ...draft,
         lastSavedAt: savedAt,
         isDirty: false,
       };
 
       recordAuditEvent({
-        type: 'RCA_DRAFT_SAVED',
+        id: crypto.randomUUID(),
         timestamp: savedAt,
+        realTimestamp: Date.now(),
+        type: 'RCA_DRAFT_SAVED' as AuditEvent['type'],
         payload: { draft: updatedDraft },
-      });
+      } as AuditEvent);
 
       setDraft(updatedDraft);
       setLastSavedTime(formatVirtualTime(savedAt));
@@ -87,19 +110,18 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
 
-  const getFieldError = (field: keyof RCADraft): string | null => {
+  const fieldLabels: Record<RCAEditableField, string> = {
+    incidentTitle: 'Incident Title',
+    hypothesis: 'Hypothesis',
+    rootCause: 'Root Cause',
+    impact: 'Impact',
+    actionItems: 'Action Items',
+  };
+
+  const getFieldError = (field: RCAEditableField): string | null => {
     const value = draft[field];
     if (typeof value === 'string' && value.trim().length === 0 && draft.isDirty) {
-      const fieldNames: Record<keyof RCADraft, string> = {
-        incidentTitle: 'Incident Title',
-        hypothesis: 'Hypothesis',
-        rootCause: 'Root Cause',
-        impact: 'Impact',
-        actionItems: 'Action Items',
-        lastSavedAt: '',
-        isDirty: '',
-      };
-      return `${fieldNames[field]} is required before saving`;
+      return `${fieldLabels[field]} is required before saving`;
     }
     return null;
   };
@@ -166,121 +188,4 @@ export const RcaScratchpad: React.FC<RcaScratchpadProps> = ({ isInterviewerView 
           </label>
           <input
             data-testid="rca-incident-title-input"
-            id="rca-incident-title-input"
-            type="text"
-            value={draft.incidentTitle}
-            onChange={(e) => handleChange('incidentTitle', e.target.value)}
-            placeholder="e.g., Black Friday Checkout Outage: Database Connection Pool Exhaustion"
-            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors ${
-              getFieldError('incidentTitle') ? 'border-red-500' : 'border-slate-700'
-            }`}
-          />
-          {getFieldError('incidentTitle') && (
-            <p className="text-xs text-red-400">{getFieldError('incidentTitle')}</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-hypothesis-textarea" className="block text-sm font-medium text-slate-300">
-            Initial Hypotheses & Investigation Path
-          </label>
-          <textarea
-            data-testid="rca-hypothesis-textarea"
-            id="rca-hypothesis-textarea"
-            value={draft.hypothesis}
-            onChange={(e) => handleChange('hypothesis', e.target.value)}
-            placeholder="Document your initial hypotheses, what you checked first, and the investigation path you followed. Include timestamps (T+MM:SS) for key observations."
-            rows={5}
-            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[100px] ${
-              getFieldError('hypothesis') ? 'border-red-500' : 'border-slate-700'
-            }`}
-          />
-          {getFieldError('hypothesis') && (
-            <p className="text-xs text-red-400">{getFieldError('hypothesis')}</p>
-          )}
-          <p className="text-xs text-slate-500">
-            Example: "At T+02:15 observed P99 latency &gt;8s on checkout-svc. Hypothesized DB connection pool exhaustion. Verified via kubectl top pods showing postgres-primary CPU at 15% but connections at 200/200..."
-          </p>
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-root-cause-textarea" className="block text-sm font-medium text-slate-300">
-            Root Cause Summary
-          </label>
-          <textarea
-            data-testid="rca-root-cause-textarea"
-            id="rca-root-cause-textarea"
-            value={draft.rootCause}
-            onChange={(e) => handleChange('rootCause', e.target.value)}
-            placeholder="Detailed explanation of the defect, including the specific component, code change, or configuration that caused the failure."
-            rows={5}
-            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[100px] ${
-              getFieldError('rootCause') ? 'border-red-500' : 'border-slate-700'
-            }`}
-          />
-          {getFieldError('rootCause') && (
-            <p className="text-xs text-red-400">{getFieldError('rootCause')}</p>
-          )}
-          <p className="text-xs text-slate-500">
-            Example: "Deployment v2.4.1 of analytics-sync (T-18m) introduced unclosed read-only DB handles in a goroutine leak. Each sync batch acquired a connection but failed to return it on context deadline exceeded..."
-          </p>
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-impact-textarea" className="block text-sm font-medium text-slate-300">
-            Blast Radius & Customer Impact
-          </label>
-          <textarea
-            data-testid="rca-impact-textarea"
-            id="rca-impact-textarea"
-            value={draft.impact}
-            onChange={(e) => handleChange('impact', e.target.value)}
-            placeholder="Describe the customer-facing impact, affected services, error rates, duration, and any SLA/SLO implications."
-            rows={4}
-            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[100px] ${
-              getFieldError('impact') ? 'border-red-500' : 'border-slate-700'
-            }`}
-          />
-          {getFieldError('impact') && (
-            <p className="text-xs text-red-400">{getFieldError('impact')}</p>
-          )}
-          <p className="text-xs text-slate-500">
-            Example: "Checkout unavailable for 12 minutes. ~4.2k failed transactions, 18% error rate on checkout-svc, P99 latency degraded to 12s. No data loss; payment webhooks were retried successfully after recovery."
-          </p>
-        </section>
-
-        <section className="space-y-2">
-          <label htmlFor="rca-action-items-textarea" className="block text-sm font-medium text-slate-300">
-            Action Items & Next Steps
-          </label>
-          <textarea
-            data-testid="rca-action-items-textarea"
-            id="rca-action-items-textarea"
-            value={draft.actionItems}
-            onChange={(e) => handleChange('actionItems', e.target.value)}
-            placeholder="List corrective and preventive actions with owners and due dates (e.g., add connection pool alerts, fix goroutine leak, run load test)."
-            rows={4}
-            className={`w-full px-3 py-2 bg-slate-900 border rounded-lg text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 transition-colors resize-y min-h-[100px] ${
-              getFieldError('actionItems') ? 'border-red-500' : 'border-slate-700'
-            }`}
-          />
-          {getFieldError('actionItems') && (
-            <p className="text-xs text-red-400">{getFieldError('actionItems')}</p>
-          )}
-          <p className="text-xs text-slate-500">
-            Example: "1) Fix unclosed DB handles in analytics-sync v2.4.2 (eng-team, due T+1d). 2) Add pool exhaustion alert at 85% utilization (sre-team, due T+2d). 3) Chaos test connection failure scenarios (Q4)."
-          </p>
-        </section>
-
-        {isInterviewerView && (
-          <section className="space-y-2 border-t border-slate-800 pt-4">
-            <h3 className="text-sm font-semibold text-slate-300">Interviewer Notes</h3>
-            <p className="text-xs text-slate-500">
-              Read-only view for interviewer evaluation. Candidate draft state is synchronized from the simulation.
-            </p>
-          </section>
-        )}
-      </div>
-    </div>
-  );
-};
+            id="rca-incident

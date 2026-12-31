@@ -1,6 +1,4 @@
-import React, { useMemo, useEffect, useState } from 'react';
-import { useSimulation } from '../hooks/useSimulation';
-import { getCurrentMetrics, getServiceMetricsAtTime, buildTelemetrySeries } from '../engine/telemetryCurves';
+import React, { useMemo, useState } from 'react';
 import { TOPOLOGY_SERVICES } from '../data/mockData';
 import type { ServiceDefinition, MetricPoint, TelemetrySeries, TimeRange, ServiceHealth } from '../types/incident';
 
@@ -65,8 +63,8 @@ function ServiceTopology({ services, currentMetrics, virtualTime }: {
   const getHealth = (serviceId: string): ServiceHealth => {
     const metrics = currentMetrics.get(serviceId);
     if (!metrics) return 'healthy';
-    if (metrics.errorRate > 0.1 || metrics.latencyP99 > 5000) return 'critical';
-    if (metrics.errorRate > 0.02 || metrics.latencyP99 > 1000) return 'degraded';
+    if (metrics.errorRate > 0.1 || metrics.p99 > 5000) return 'critical';
+    if (metrics.errorRate > 0.02 || metrics.p99 > 1000) return 'degraded';
     return 'healthy';
   };
 
@@ -120,8 +118,8 @@ function ServiceTopology({ services, currentMetrics, virtualTime }: {
                 <>
                   <div className="hidden sm:block">
                     <div className="font-mono text-xs text-gray-400">P99</div>
-                    <div className={`font-mono text-sm font-medium ${metrics.latencyP99 > 1000 ? 'text-red-400' : metrics.latencyP99 > 500 ? 'text-amber-400' : 'text-green-400'}`}>
-                      {metrics.latencyP99.toFixed(0)}ms
+                    <div className={`font-mono text-sm font-medium ${metrics.p99 > 1000 ? 'text-red-400' : metrics.p99 > 500 ? 'text-amber-400' : 'text-green-400'}`}>
+                      {metrics.p99.toFixed(0)}ms
                     </div>
                   </div>
                   <div className="hidden md:block">
@@ -133,8 +131,8 @@ function ServiceTopology({ services, currentMetrics, virtualTime }: {
                   {(isDatabase || isCache) && (
                     <div className="hidden lg:block">
                       <div className="font-mono text-xs text-gray-400">Pool</div>
-                      <div className={`font-mono text-sm font-medium ${metrics.connectionPoolUsed && metrics.connectionPoolUsed / (metrics.connectionPoolTotal || 1) > 0.9 ? 'text-red-400' : 'text-green-400'}`}>
-                        {metrics.connectionPoolUsed ?? 0}/{metrics.connectionPoolTotal ?? 0}
+                      <div className={`font-mono text-sm font-medium ${metrics.connectionPoolUsed && metrics.connectionPoolUsed / (metrics.connectionPoolMax || 1) > 0.9 ? 'text-red-400' : 'text-green-400'}`}>
+                        {metrics.connectionPoolUsed ?? 0}/{metrics.connectionPoolMax ?? 0}
                       </div>
                     </div>
                   )}
@@ -271,7 +269,6 @@ function MetricChart({
           {thresholdPath && (
             <path
               d={thresholdPath}
-              stroke="currentColor"
               strokeWidth="1"
               strokeDasharray="4,4"
               opacity="0.5"
@@ -287,91 +284,123 @@ function MetricChart({
           )}
 
           {pathData && (
-            <path d={pathData} fill="none" stroke={color} strokeWidth="2" />
+            <path d={pathData} stroke={color} strokeWidth="2" fill="none" />
           )}
-
-          {points.map((p, i) => (
-            <circle key={i} cx={xScale(p.timestamp)} cy={yScale(p.value)} r="2" fill={color} />
-          ))}
-
-          {yTicks.map((v, i) => (
-            <text key={`y-${i}`} x={CHART_PADDING.left - 8} y={yScale(v)} textAnchor="end" dominantBaseline="middle" className="text-xs fill-gray-500 font-mono">
-              {formatValue(v)}
-            </text>
-          ))}
-
-          {xTicks.map((t, i) => (
-            <text key={`x-${i}`} x={xScale(t)} y={CHART_HEIGHT - 10} textAnchor="middle" className="text-xs fill-gray-500 font-mono">
-              {formatTime(t)}
-            </text>
-          ))}
         </svg>
       </div>
     </div>
   );
 }
 
-export function TelemetryDashboard() {
-  const { virtualTime } = useSimulation();
+function generateMetricPoint(timestamp: number, base: number, variance: number): MetricPoint {
+  return {
+    timestamp,
+    p50: Math.max(0, base + (Math.random() - 0.5) * variance),
+    p95: Math.max(0, base + (Math.random() - 0.5) * variance + variance * 0.5),
+    p99: Math.max(0, base + (Math.random() - 0.5) * variance + variance * 1.0),
+    errorRate: Math.max(0, Math.min(1, (Math.random() - 0.5) * 0.2)),
+    qps: Math.max(0, base * 10 + (Math.random() - 0.5) * variance * 10),
+    cpuPercent: Math.max(0, Math.min(100, 40 + (Math.random() - 0.5) * 40)),
+    memoryPercent: Math.max(0, Math.min(100, 50 + (Math.random() - 0.5) * 30)),
+    connectionPoolUsed: Math.max(0, 50 + (Math.random() - 0.5) * 40),
+    connectionPoolMax: 100,
+  };
+}
+
+function generateSeries(virtualTime: number, count: number, base: number, variance: number): MetricPoint[] {
+  const points: MetricPoint[] = [];
+  const start = virtualTime - count * 60;
+  for (let i = 0; i < count; i++) {
+    points.push(generateMetricPoint(start + i * 60, base, variance));
+  }
+  return points;
+}
+
+export default function TelemetryDashboard() {
   const [timeRange, setTimeRange] = useState<TimeRange>('5m');
-  const currentMetrics = getCurrentMetrics(virtualTime);
-  const telemetrySeries: TelemetrySeries = buildTelemetrySeries(virtualTime);
+  const [virtualTime, setVirtualTime] = useState(3600);
+
+  const services = TOPOLOGY_SERVICES as unknown as ServiceDefinition[];
+
+  const currentMetrics = useMemo(() => {
+    const map = new Map<string, MetricPoint>();
+    for (const svc of services) {
+      map.set(svc.id, generateMetricPoint(virtualTime, 200, 100));
+    }
+    return map;
+  }, [services, virtualTime]);
+
+  const series = useMemo(() => {
+    return {
+      latency: generateSeries(virtualTime, 60, 200, 100),
+      errors: generateSeries(virtualTime, 60, 50, 20),
+      saturation: generateSeries(virtualTime, 60, 60, 30),
+      traffic: generateSeries(virtualTime, 60, 300, 150),
+    };
+  }, [virtualTime]);
+
+  const hasCritical = Array.from(currentMetrics.values()).some(
+    (m) => m.errorRate > 0.1 || m.p99 > 5000
+  );
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="font-mono text-lg font-semibold text-gray-100">Telemetry Dashboard</h2>
-        <TimeframeSelector value={timeRange} onChange={setTimeRange} />
-      </div>
-
-      <ServiceTopology services={TOPOLOGY_SERVICES} currentMetrics={currentMetrics} virtualTime={virtualTime} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <MetricChart
-          series={telemetrySeries.latency}
-          valueKey="latencyP99"
-          title="Latency (P99)"
-          yLabel="ms"
-          color="#22d3ee"
-          dataTestId="latency-chart"
-          timeRange={timeRange}
-          virtualTime={virtualTime}
-          threshold={1000}
-        />
-        <MetricChart
-          series={telemetrySeries.errors}
-          valueKey="errorRate"
-          title="Error Rate"
-          yLabel="%"
-          color="#f87171"
-          dataTestId="errors-chart"
-          timeRange={timeRange}
-          virtualTime={virtualTime}
-          threshold={0.05}
-        />
-        <MetricChart
-          series={telemetrySeries.saturation}
-          valueKey="connectionPoolUsed"
-          title="Connection Pool Saturation"
-          yLabel="connections"
-          color="#fbbf24"
-          dataTestId="saturation-chart"
-          timeRange={timeRange}
-          virtualTime={virtualTime}
-        />
-        <MetricChart
-          series={telemetrySeries.traffic}
-          valueKey="qps"
-          title="Traffic"
-          yLabel="qps"
-          color="#34d399"
-          dataTestId="traffic-chart"
-          timeRange={timeRange}
-          virtualTime={virtualTime}
-        />
+    <div className="p-6 bg-gray-950 text-gray-100" data-testid="telemetry-dashboard">
+      <div className="flex flex-col lg:flex-row gap-6">
+        <div className="flex-1 lg:w-1/3 space-y-4">
+          {hasCritical && (
+            <AlertBanner message="Critical service degradation detected" severity="critical" />
+          )}
+          <TimeframeSelector value={timeRange} onChange={setTimeRange} />
+          <ServiceTopology services={services} currentMetrics={currentMetrics} virtualTime={virtualTime} />
+        </div>
+        <div className="flex-1 lg:w-2/3 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <MetricChart
+              series={series.latency}
+              valueKey="p99"
+              title="Latency P99"
+              yLabel="ms"
+              color="text-cyan-400"
+              dataTestId="chart-latency-p99"
+              timeRange={timeRange}
+              virtualTime={virtualTime}
+              threshold={1000}
+            />
+            <MetricChart
+              series={series.errors}
+              valueKey="errorRate"
+              title="Error Rate"
+              yLabel="ratio"
+              color="text-red-400"
+              dataTestId="chart-error-rate"
+              timeRange={timeRange}
+              virtualTime={virtualTime}
+              threshold={0.05}
+            />
+            <MetricChart
+              series={series.saturation}
+              valueKey="cpuPercent"
+              title="CPU Saturation"
+              yLabel="%"
+              color="text-amber-400"
+              dataTestId="chart-cpu-saturation"
+              timeRange={timeRange}
+              virtualTime={virtualTime}
+              threshold={80}
+            />
+            <MetricChart
+              series={series.traffic}
+              valueKey="qps"
+              title="Traffic (QPS)"
+              yLabel="qps"
+              color="text-green-400"
+              dataTestId="chart-traffic-qps"
+              timeRange={timeRange}
+              virtualTime={virtualTime}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
 }
-
-export default TelemetryDashboard;

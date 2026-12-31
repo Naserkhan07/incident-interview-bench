@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { RubricScores, RubricItemId, RubricLevel, AuditEvent, RUBRIC_ITEMS } from '../types/incident';
+import { RubricScores, RubricItemId, RubricLevel, AuditEvent } from '../types/incident';
 
 interface InterviewerRubricProps {
   scores: RubricScores;
@@ -16,11 +16,66 @@ const LEVEL_LABELS: Record<RubricLevel, { label: string; description: string; co
   3: { label: 'Staff+', description: 'Anticipates blast radius; designs systemic fix', color: 'bg-emerald-500' },
 };
 
+interface RubricItem {
+  id: RubricItemId;
+  title: string;
+  description: string;
+  icon: string;
+  guidance: string[];
+}
+
+const RUBRIC_ITEMS: RubricItem[] = [
+  {
+    id: 'TELEMETRY' as RubricItemId,
+    title: 'Telemetry & Observability',
+    description: 'Reviews metrics, logs, and traces to establish situational awareness.',
+    icon: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+    guidance: [
+      'Check key metrics (latency, error rate, saturation) before diving into logs.',
+      'Correlate telemetry signals across services to identify the blast radius.',
+      'Use dashboards to establish a baseline and detect anomalies quickly.',
+    ],
+  },
+  {
+    id: 'HYPOTHESIS' as RubricItemId,
+    title: 'Hypothesis Generation',
+    description: 'Forms and prioritizes hypotheses based on evidence.',
+    icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+    guidance: [
+      'Generate multiple hypotheses based on observed symptoms.',
+      'Prioritize hypotheses by likelihood and impact.',
+      'Design tests to confirm or reject each hypothesis efficiently.',
+    ],
+  },
+  {
+    id: 'BLAST_RADIUS' as RubricItemId,
+    title: 'Blast Radius Assessment',
+    description: 'Understands the scope of impact and downstream dependencies.',
+    icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+    guidance: [
+      'Identify all services and users affected by the incident.',
+      'Assess cascading failure risks and dependency chains.',
+      'Communicate the scope of impact to stakeholders clearly.',
+    ],
+  },
+  {
+    id: 'RCA' as RubricItemId,
+    title: 'Root Cause Analysis',
+    description: 'Identifies the underlying root cause, not just symptoms.',
+    icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4',
+    guidance: [
+      'Use the 5 Whys or similar technique to drill past symptoms.',
+      'Identify the root cause, not just the immediate trigger.',
+      'Propose systemic fixes to prevent recurrence.',
+    ],
+  },
+];
+
 const WEIGHT_PERCENTAGES: Record<RubricItemId, number> = {
-  telemetry: 25,
-  hypothesis: 25,
-  blastRadius: 30,
-  rca: 20,
+  TELEMETRY: 25,
+  HYPOTHESIS: 25,
+  BLAST_RADIUS: 30,
+  RCA: 20,
 };
 
 export default function InterviewerRubric({
@@ -42,15 +97,18 @@ export default function InterviewerRubric({
     });
   }, []);
 
+  const scoreMap = scores as Record<RubricItemId, number>;
+
   const totalScore = useMemo(() => {
     let weightedSum = 0;
     let totalWeight = 0;
-    (Object.keys(scores) as RubricItemId[]).forEach((id) => {
+    (Object.keys(WEIGHT_PERCENTAGES) as RubricItemId[]).forEach((id) => {
       const weight = WEIGHT_PERCENTAGES[id];
-      weightedSum += scores[id] * weight;
+      const level = scoreMap[id] ?? 1;
+      weightedSum += level * weight;
       totalWeight += weight;
     });
-    return totalWeight > 0 ? Math.round(weightedSum / totalWeight * 100) / 100 : 0;
+    return totalWeight > 0 ? Math.round((weightedSum / totalWeight) * 100) / 100 : 0;
   }, [scores]);
 
   const overallRating = useMemo(() => {
@@ -89,10 +147,10 @@ export default function InterviewerRubric({
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {RUBRIC_ITEMS.map((item) => {
-          const currentScore = scores[item.id];
+          const currentScore = scoreMap[item.id];
           const weight = WEIGHT_PERCENTAGES[item.id];
           const isExpanded = expandedItems.has(item.id);
-          const levelInfo = LEVEL_LABELS[currentScore];
+          const levelInfo = currentScore !== undefined ? LEVEL_LABELS[currentScore] : LEVEL_LABELS[1];
 
           return (
             <div key={item.id} className="bg-slate-900/50 border border-slate-800 rounded-lg overflow-hidden">
@@ -112,7 +170,7 @@ export default function InterviewerRubric({
                 </div>
                 <div className="flex items-center gap-4">
                   <span className={`px-2 py-0.5 rounded text-xs font-mono font-medium ${levelInfo.color} text-slate-900`}>
-                    L{currentScore} - {levelInfo.label}
+                    L{currentScore ?? 1} - {levelInfo.label}
                   </span>
                   <span className="text-slate-500 text-xs font-mono">{weight}% weight</span>
                   <svg
@@ -129,101 +187,4 @@ export default function InterviewerRubric({
               {isExpanded && (
                 <div className="border-t border-slate-800 p-4 space-y-4 bg-slate-950/50">
                   <div className="grid grid-cols-3 gap-2">
-                    {[1, 2, 3].map((level) => {
-                      const info = LEVEL_LABELS[level as RubricLevel];
-                      const isSelected = currentScore === level;
-                      return (
-                        <button
-                          key={level}
-                          onClick={() => onScoreChange(item.id, level as RubricLevel)}
-                          data-testid={`rubric-score-${item.id}`}
-                          className={`relative px-3 py-3 rounded-lg text-center transition-all ${
-                            isSelected
-                              ? `${info.color} text-slate-900 shadow-lg ring-2 ring-offset-2 ring-offset-slate-950`
-                              : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-                          }`}
-                        >
-                          <div className="font-mono text-lg font-bold">L{level}</div>
-                          <div className="text-xs font-medium mt-1">{info.label}</div>
-                          <div className="text-[10px] text-slate-500 mt-1 line-clamp-2">{info.description}</div>
-                          {isSelected && (
-                            <div className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-slate-900 flex items-center justify-center">
-                              <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                              </svg>
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <details className="group">
-                    <summary className="cursor-pointer text-slate-400 text-sm hover:text-slate-200 flex items-center gap-2">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      Scoring Guidance
-                    </summary>
-                    <div className="mt-3 p-3 bg-slate-800/50 rounded-lg text-slate-300 text-sm space-y-2">
-                      {item.guidance.map((g, idx) => (
-                        <div key={idx} className="flex gap-2">
-                          <span className="text-emerald-400">▸</span>
-                          <span>{g}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                </div>
-              )}
-            </div>
-          );
-        })}
-
-        <div className="bg-slate-900/50 border border-slate-800 rounded-lg p-4">
-          <label className="block text-slate-300 text-sm font-medium mb-2 flex items-center gap-2">
-            <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-            Private Interviewer Notes (Candidate cannot see these)
-          </label>
-          <textarea
-            data-testid="interviewer-private-notes-input"
-            value={privateNotes}
-            onChange={(e) => onPrivateNotesChange(e.target.value)}
-            placeholder="Record observations, concerns, or follow-up questions for the debrief..."
-            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 resize-y font-mono text-sm"
-            rows={4}
-            spellCheck={false}
-          />
-        </div>
-      </div>
-
-      <div className="border-t border-slate-800 bg-slate-900/50">
-        <div className="px-4 py-3 flex items-center justify-between border-b border-slate-800">
-          <h3 className="text-slate-100 font-medium flex items-center gap-2">
-            <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-            </svg>
-            Candidate Action Journal
-          </h3>
-          <span className="text-slate-500 text-xs font-mono">{auditTrail.length} events</span>
-        </div>
-        <div className="max-h-48 overflow-y-auto p-4 space-y-2">
-          {auditTrail.length === 0 ? (
-            <p className="text-slate-500 text-sm">No candidate actions recorded yet.</p>
-          ) : (
-            auditTrail.map((event) => (
-              <div key={event.id} className="text-xs font-mono text-slate-400 border-l-2 border-slate-700 pl-3 py-1">
-                <span className="text-slate-500">T+{event.timestamp}s</span>{' '}
-                <span className="text-slate-300">{event.type}</span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export { InterviewerRubric };
+                    {[1, 2, 3].map((level

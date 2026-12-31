@@ -69,7 +69,7 @@ export const INITIAL_LOGS: LogEntry[] = [
   {
     id: 'log-5',
     timestamp: 900,
-    severity: 'DEBUG',
+    severity: 'INFO',
     service: 'analytics-sync',
     pod: 'analytics-sync-64d858564-9w21q',
     traceId: 'd4e5f6a7b8c9',
@@ -89,7 +89,7 @@ export const INITIAL_LOGS: LogEntry[] = [
   {
     id: 'log-7',
     timestamp: 902,
-    severity: 'DEBUG',
+    severity: 'INFO',
     service: 'analytics-sync',
     pod: 'analytics-sync-64d858564-9w21q',
     traceId: 'd4e5f6a7b8c9',
@@ -159,7 +159,7 @@ export const INITIAL_LOGS: LogEntry[] = [
   {
     id: 'log-14',
     timestamp: 1020,
-    severity: 'DEBUG',
+    severity: 'INFO',
     service: 'analytics-sync',
     pod: 'analytics-sync-64d858564-9w21q',
     traceId: 'b8c9d0e1f2a3',
@@ -179,7 +179,7 @@ export const INITIAL_LOGS: LogEntry[] = [
   {
     id: 'log-16',
     timestamp: 1021,
-    severity: 'DEBUG',
+    severity: 'INFO',
     service: 'analytics-sync',
     pod: 'analytics-sync-64d858564-9w21q',
     traceId: 'b8c9d0e1f2a3',
